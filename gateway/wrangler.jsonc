@@ -1,0 +1,42 @@
+{
+	// antist-ai-gods-eye：只做一件事 —— 把 antist.ai 上属于 God's Eye View 的路径
+	// 转发到本机隧道（gev.antist.ai → cloudflared → localhost:4173）。
+	//
+	// ⛔ 为什么不整块接管 /api/*：主站的 /api/v1、/api/turingtest、/api/ischinauser
+	//    也在那块命名空间里。整块接管 = 主站对外 API 全部经过本 Worker，爆炸半径太大。
+	//    所以这里逐个列出 GEV 真正用到的前缀（来源：gods-eye-view 客户端源码实测）。
+	//    上游将来新增端点 → 这里补一条 route，并同步 gateway/src/index.js 与 skill 文档。
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "antist-ai-gods-eye",
+	"main": "src/index.js",
+	"compatibility_date": "2026-09-01",
+	"observability": { "enabled": true },
+	"vars": { "ORIGIN": "https://gev.antist.ai" },
+	"routes": [
+		{ "pattern": "antist.ai/gods-eye*", "zone_id": "3da215826a4e9241886afd41e2bd9b87" },
+
+		{ "pattern": "antist.ai/api/adsbdb/*", "zone_id": "3da215826a4e9241886afd41e2bd9b87" },
+		{ "pattern": "antist.ai/api/adsblol/*", "zone_id": "3da215826a4e9241886afd41e2bd9b87" },
+		{ "pattern": "antist.ai/api/ais-live*", "zone_id": "3da215826a4e9241886afd41e2bd9b87" },
+		{ "pattern": "antist.ai/api/cctv/*", "zone_id": "3da215826a4e9241886afd41e2bd9b87" },
+		{ "pattern": "antist.ai/api/celestrak*", "zone_id": "3da215826a4e9241886afd41e2bd9b87" },
+		{ "pattern": "antist.ai/api/firms*", "zone_id": "3da215826a4e9241886afd41e2bd9b87" },
+		{ "pattern": "antist.ai/api/gbfs/*", "zone_id": "3da215826a4e9241886afd41e2bd9b87" },
+		{ "pattern": "antist.ai/api/geocode*", "zone_id": "3da215826a4e9241886afd41e2bd9b87" },
+		{ "pattern": "antist.ai/api/google/*", "zone_id": "3da215826a4e9241886afd41e2bd9b87" },
+		{ "pattern": "antist.ai/api/launches*", "zone_id": "3da215826a4e9241886afd41e2bd9b87" },
+		{ "pattern": "antist.ai/api/military-installations*", "zone_id": "3da215826a4e9241886afd41e2bd9b87" },
+		{ "pattern": "antist.ai/api/openai/*", "zone_id": "3da215826a4e9241886afd41e2bd9b87" },
+		{ "pattern": "antist.ai/api/opensky*", "zone_id": "3da215826a4e9241886afd41e2bd9b87" },
+		{ "pattern": "antist.ai/api/overpass*", "zone_id": "3da215826a4e9241886afd41e2bd9b87" },
+		{ "pattern": "antist.ai/api/radio/*", "zone_id": "3da215826a4e9241886afd41e2bd9b87" },
+		{ "pattern": "antist.ai/api/realtime/*", "zone_id": "3da215826a4e9241886afd41e2bd9b87" },
+		{ "pattern": "antist.ai/api/regional-brief*", "zone_id": "3da215826a4e9241886afd41e2bd9b87" },
+		{ "pattern": "antist.ai/api/route*", "zone_id": "3da215826a4e9241886afd41e2bd9b87" },
+		{ "pattern": "antist.ai/api/setup/*", "zone_id": "3da215826a4e9241886afd41e2bd9b87" },
+		{ "pattern": "antist.ai/api/terrain/heights*", "zone_id": "3da215826a4e9241886afd41e2bd9b87" },
+		{ "pattern": "antist.ai/api/tomtom*", "zone_id": "3da215826a4e9241886afd41e2bd9b87" },
+		{ "pattern": "antist.ai/api/transit*", "zone_id": "3da215826a4e9241886afd41e2bd9b87" },
+		{ "pattern": "antist.ai/api/weather-effects*", "zone_id": "3da215826a4e9241886afd41e2bd9b87" }
+	]
+}
