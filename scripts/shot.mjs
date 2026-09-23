@@ -51,11 +51,13 @@ const state = await page.evaluate(() => {
 			painted = !!gl;
 		}
 	} catch {}
+	const chip = document.getElementById("key-setup-chip");
 	return {
 		title: document.title,
 		canvasCount: document.querySelectorAll("canvas").length,
 		canvasSize: canvas ? `${canvas.width}x${canvas.height}` : null,
 		webgl: painted,
+		keySetupChip: chip ? { hidden: chip.hidden, label: chip.textContent.trim() } : null,
 		tail: (document.body.innerText || "").replace(/\s+/g, " ").slice(-220),
 	};
 });

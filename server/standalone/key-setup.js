@@ -235,16 +235,15 @@ function keySetupEndpoint({ sourceRoot = defaultSourceRoot } = {}) {
       throw error;
     }
   };
-  return {
-    name: 'gev-key-setup',
-    // serve AND not preview: `vite preview` resolves with command 'serve' too,
-    // so a bare apply:'serve' would still configure under preview. The endpoints
-    // only install via configureServer (never configurePreviewServer), so they
-    // are absent from preview today — but pinning apply here makes that a
-    // guarantee rather than an accident of which hook a future edit uses.
-    apply: (_config, { command, isPreview }) =>
-      command === 'serve' && !isPreview,
-    configureServer(server) {
+  /**
+   * Install both endpoints on a Vite dev OR preview server's middleware stack.
+   *
+   * ⛔ 上游只给 dev 挂（apply 里排除 isPreview），但本项目的公开站跑的是 `vite preview`，
+   *    于是强化面板在线上永远"没做"。挂上它是安全的：admit() 会拒绝一切带代理头的
+   *    请求（cf-connecting-ip / cf-ray / x-forwarded-for …），隧道过来的流量一律 403，
+   *    只有真正从本机直连的请求能写 .env。
+   */
+  function installKeySetup(server) {
       server.middlewares.use('/api/setup/status', (req, res) => {
         if (req.method !== 'GET')
           return respond(res, 405, { error: 'Method not allowed' });
@@ -327,6 +326,14 @@ function keySetupEndpoint({ sourceRoot = defaultSourceRoot } = {}) {
           });
           // One deliberate restart, after the response has flushed. Vite's own
           // .env watcher may fire too; a second queued restart is harmless.
+          // ⛔ `vite preview` 的 server 没有 restart()：不判类型直接调用会抛 TypeError，
+          //    而它发生在 setTimeout 里、.catch 抓不到 → 会直接干掉整个 origin 进程。
+          if (typeof server.restart !== 'function') {
+            console.warn(
+              '[KeySetup] preview server has no restart(); restart the origin manually to re-inject browser-side keys',
+            );
+            return;
+          }
           setTimeout(() => {
             server.restart().catch((error) => {
               console.warn(
@@ -337,6 +344,17 @@ function keySetupEndpoint({ sourceRoot = defaultSourceRoot } = {}) {
           }, 250);
         });
       });
+  }
+
+  return {
+    name: 'gev-key-setup',
+    // Mounted for dev AND preview (see installKeySetup above).
+    apply: (_config, { command }) => command === 'serve',
+    configureServer(server) {
+      installKeySetup(server);
+    },
+    configurePreviewServer(server) {
+      installKeySetup(server);
     },
   };
 }

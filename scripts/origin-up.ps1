@@ -64,6 +64,23 @@ function Ensure-Origin {
 		}
 	}
 
+	# --- 1b. local admin entry (127.0.0.1:4174, loopback only) ---
+	# The only entry point where the POWER UP (provider settings) panel can write .env:
+	# it strips the /gods-eye prefix like the gateway does, and sends no proxy headers,
+	# so the key-setup gate admits it. The tunnel path is refused by design.
+	$adminListening = Get-NetTCPConnection -LocalPort 4174 -State Listen -ErrorAction SilentlyContinue
+	if ($adminListening) {
+		Write-Log "ok: admin entry listening on 4174"
+	} else {
+		Start-Process -FilePath "node" `
+			-ArgumentList "scripts/admin-origin.mjs" `
+			-WorkingDirectory $ProjectDir `
+			-RedirectStandardOutput (Join-Path $LogDir "admin-origin.log") `
+			-RedirectStandardError (Join-Path $LogDir "admin-origin.err.log") `
+			-WindowStyle Hidden
+		Write-Log "started: admin entry on 4174"
+	}
+
 	# --- 2. cloudflared tunnel ---
 	$tunnel = Get-Process cloudflared -ErrorAction SilentlyContinue
 	if ($tunnel) {
