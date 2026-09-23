@@ -173,14 +173,42 @@ function keySetupEndpoint({ sourceRoot = defaultSourceRoot } = {}) {
   const BROWSER_SIDE = new Set(['GOOGLE_MAPS_API_KEY', 'CESIUM_ION_TOKEN']);
   const scheduleRebuild = () => {
     const script = path.join(sourceRoot, 'scripts', 'origin-rebuild.ps1');
-    if (!fs.existsSync(script)) return false;
-    const child = spawn(
-      'powershell.exe',
-      ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', script],
-      { cwd: sourceRoot, detached: true, stdio: 'ignore', windowsHide: true },
-    );
-    child.unref();
-    return true;
+    const logFile = path.join(sourceRoot, 'logs', 'origin-up.log');
+    const note = (msg) => {
+      const stamp = new Date().toISOString().replace('T', ' ').slice(0, 19);
+      try {
+        fs.appendFileSync(logFile, `[${stamp}] rebuild-trigger: ${msg}\n`);
+      } catch {
+        // Logging must never break a save.
+      }
+      console.warn(`[KeySetup] ${msg}`);
+    };
+    if (!fs.existsSync(script)) {
+      note(`FAIL: ${script} missing`);
+      return false;
+    }
+    // ⛔ Two traps found 2026-09-23, both silent:
+    //    1. bare 'powershell.exe' → ENOENT (the preview's PATH lacks System32);
+    //    2. an async Node spawn of powershell.exe never runs the script here,
+    //       while wscript.exe spawned async does. So: absolute wscript path →
+    //       scripts/origin-rebuild-hidden.vbs → hidden PowerShell.
+    const launcher = path.join(sourceRoot, 'scripts', 'origin-rebuild-hidden.vbs');
+    const exe = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'wscript.exe');
+    try {
+      const child = spawn(exe, ['//B', '//Nologo', launcher], {
+        cwd: sourceRoot,
+        detached: true,
+        stdio: 'ignore',
+        windowsHide: true,
+      });
+      child.on('error', (error) => note(`FAIL: spawn ${error.message}`));
+      child.unref();
+      note(`spawned pid ${child.pid ?? '?'}`);
+      return Boolean(child.pid);
+    } catch (error) {
+      note(`FAIL: spawn threw ${error?.message || error}`);
+      return false;
+    }
   };
   // Is this env var supplied by a workflow OTHER than this panel's store? Boot
   // provenance closes the equal-value ambiguity: an exported X remains
