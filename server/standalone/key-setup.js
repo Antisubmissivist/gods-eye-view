@@ -11,7 +11,8 @@ import path from 'node:path';
 import { readEnvironmentSource as readPinokioEnvironmentSource } from '../../scripts/pinokio-environment.mjs';
 import fs from 'node:fs';
 import { parseEnv as parseDotenvText } from 'node:util';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
+import { spawn } from 'node:child_process';
 import { hardenCredentialFile } from './key-setup-hardening.mjs';
 
 /**
@@ -145,6 +146,79 @@ function keySetupEndpoint({ sourceRoot = defaultSourceRoot } = {}) {
       proxyHeaders: req.headers || {},
       env: process.env,
     });
+  /**
+   * antist.ai host patch — the public site's owner gate.
+   *
+   * Loopback requests keep the upstream gate above untouched. Requests that
+   * came through the tunnel (public visitors) get:
+   *   · GET status → always allowed, read-only (presence booleans only — the
+   *     payload never carries a value or suffix), so everyone sees the chip.
+   *   · POST keys  → only with header x-gev-owner-password matching
+   *     GEV_OWNER_PASSWORD in .env, an exact https://antist.ai Origin, JSON
+   *     body, and under a brute-force lockout. No password configured → never.
+   */
+  const PUBLIC_ORIGIN = 'https://antist.ai';
+  const failures = new Map(); // ip -> { count, until }
+  let globalFailures = { count: 0, since: Date.now(), until: 0 };
+  const digest = (value) => createHash('sha256').update(String(value)).digest();
+  const ownerPasswordOk = (candidate) => {
+    const expected = String(process.env.GEV_OWNER_PASSWORD || '');
+    if (expected.length < 12 || !candidate) return false;
+    return timingSafeEqual(digest(candidate), digest(expected));
+  };
+  const lockedOut = (ip, now) =>
+    globalFailures.until > now || (failures.get(ip)?.until ?? 0) > now;
+  const recordFailure = (ip, now) => {
+    const entry = failures.get(ip) ?? { count: 0, until: 0 };
+    entry.count += 1;
+    if (entry.count >= 5) {
+      entry.until = now + 15 * 60_000;
+      entry.count = 0;
+    }
+    failures.set(ip, entry);
+    if (now - globalFailures.since > 60 * 60_000)
+      globalFailures = { count: 0, since: now, until: 0 };
+    globalFailures.count += 1;
+    if (globalFailures.count >= 20) globalFailures.until = now + 60 * 60_000;
+  };
+  const isProxied = (req) =>
+    Boolean(req.headers?.['cf-connecting-ip'] || req.headers?.['cf-ray']);
+  const publicAdmit = (req) => {
+    const local = admit(req);
+    if (local.ok) return { ...local, owner: true };
+    if (!isProxied(req)) return local;
+    if (req.method === 'GET') return { ok: true, owner: false };
+    const now = Date.now();
+    const ip = String(req.headers['cf-connecting-ip'] || 'unknown');
+    if (lockedOut(ip, now))
+      return { ok: false, status: 429, error: 'Too many wrong passwords — try again later' };
+    if (req.headers.origin !== PUBLIC_ORIGIN)
+      return { ok: false, status: 403, error: 'Provider Settings requires the site Origin' };
+    if (!String(req.headers['content-type'] || '').startsWith('application/json'))
+      return { ok: false, status: 415, error: 'Provider Settings requires JSON' };
+    if (!process.env.GEV_OWNER_PASSWORD)
+      return { ok: false, status: 403, error: 'Owner password is not configured on this server' };
+    if (!ownerPasswordOk(req.headers['x-gev-owner-password'])) {
+      recordFailure(ip, now);
+      return { ok: false, status: 401, error: 'Wrong owner password' };
+    }
+    failures.delete(ip);
+    return { ok: true, owner: true };
+  };
+  // Browser-side keys are baked into the bundle at build time; a preview
+  // server cannot restart itself, so hand off to a detached rebuild script.
+  const BROWSER_SIDE = new Set(['GOOGLE_MAPS_API_KEY', 'CESIUM_ION_TOKEN']);
+  const scheduleRebuild = () => {
+    const script = path.join(sourceRoot, 'scripts', 'origin-rebuild.ps1');
+    if (!fs.existsSync(script)) return false;
+    const child = spawn(
+      'powershell.exe',
+      ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', script],
+      { cwd: sourceRoot, detached: true, stdio: 'ignore', windowsHide: true },
+    );
+    child.unref();
+    return true;
+  };
   // Is this env var supplied by a workflow OTHER than this panel's store? Boot
   // provenance closes the equal-value ambiguity: an exported X remains
   // external even when the editable store independently contains X.
@@ -247,15 +321,19 @@ function keySetupEndpoint({ sourceRoot = defaultSourceRoot } = {}) {
       server.middlewares.use('/api/setup/status', (req, res) => {
         if (req.method !== 'GET')
           return respond(res, 405, { error: 'Method not allowed' });
-        const admission = admit(req);
+        const admission = publicAdmit(req);
         if (!admission.ok)
           return respond(res, admission.status, { error: admission.error });
-        respond(res, 200, providerStatus());
+        respond(res, 200, {
+          ...providerStatus(),
+          // Public visitors see the chip; saving asks for the owner password.
+          ownerAuth: admission.owner ? 'local' : 'password',
+        });
       });
       server.middlewares.use('/api/setup/keys', (req, res) => {
         if (req.method !== 'POST')
           return respond(res, 405, { error: 'Method not allowed' });
-        const admission = admit(req);
+        const admission = publicAdmit(req);
         if (!admission.ok)
           return respond(res, admission.status, { error: admission.error });
         let body = '';
@@ -318,22 +396,23 @@ function keySetupEndpoint({ sourceRoot = defaultSourceRoot } = {}) {
           for (const [name, value] of Object.entries(verdict.updates)) {
             process.env[name] = value === null ? '' : value;
           }
+          const isPreview = typeof server.restart !== 'function';
+          const rebuilding =
+            isPreview &&
+            Object.keys(verdict.updates).some((name) => BROWSER_SIDE.has(name)) &&
+            scheduleRebuild();
           respond(res, 200, {
             ok: true,
             saved: Object.keys(verdict.updates),
             status: providerStatus(),
-            restarting: true,
+            restarting: !isPreview,
+            rebuilding,
           });
           // One deliberate restart, after the response has flushed. Vite's own
           // .env watcher may fire too; a second queued restart is harmless.
           // ⛔ `vite preview` 的 server 没有 restart()：不判类型直接调用会抛 TypeError，
           //    而它发生在 setTimeout 里、.catch 抓不到 → 会直接干掉整个 origin 进程。
-          if (typeof server.restart !== 'function') {
-            console.warn(
-              '[KeySetup] preview server has no restart(); restart the origin manually to re-inject browser-side keys',
-            );
-            return;
-          }
+          if (isPreview) return;
           setTimeout(() => {
             server.restart().catch((error) => {
               console.warn(

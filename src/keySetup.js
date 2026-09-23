@@ -200,6 +200,19 @@ export async function initKeySetup({
   const closeButton = root.querySelector('[data-key-setup-close]');
   const chipLabel = chip.querySelector('[data-key-setup-chip-label]') || chip;
   const statusLine = root.querySelector('[data-key-setup-status]');
+  // antist.ai host patch: on the public site the server answers status for
+  // everyone (ownerAuth: 'password') and only accepts saves that carry the
+  // owner password. The field is added here so the template stays upstream's.
+  let ownerField = null;
+  if (status?.ownerAuth === 'password' && applyButton) {
+    ownerField = documentRef.createElement('input');
+    ownerField.type = 'password';
+    ownerField.autocomplete = 'current-password';
+    ownerField.className = 'key-setup-owner';
+    ownerField.placeholder = 'Owner password';
+    ownerField.setAttribute('aria-label', 'Owner password');
+    applyButton.before(ownerField);
+  }
   const defaultStatusText = statusLine?.textContent || '';
   let busy = false;
   let open = false;
@@ -275,13 +288,17 @@ export async function initKeySetup({
       const response = await doFetch('/api/setup/keys', {
         method: 'POST',
         signal: lifetime.signal,
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(ownerField ? { 'X-GEV-Owner-Password': ownerField.value } : {}),
+        },
         body: JSON.stringify(updates),
       });
       const payload = await response.json().catch(() => ({}));
       if (disposed) return;
       if (!response.ok || !payload.ok) {
         say(payload.error || `Save failed (${response.status}).`);
+        if (response.status === 401) ownerField?.focus?.();
         return;
       }
       for (const input of root.querySelectorAll('input[data-env-var]'))
@@ -308,7 +325,11 @@ export async function initKeySetup({
         });
       }
       say(
-        `${doneVerb} ${storeLabel()}. Restarting — this page reloads itself.`,
+        payload.rebuilding
+          ? `${doneVerb} ${storeLabel()}. Rebuilding the site — refresh in about a minute.`
+          : payload.restarting === false
+            ? `${doneVerb} ${storeLabel()}. Live now.`
+            : `${doneVerb} ${storeLabel()}. Restarting — this page reloads itself.`,
       );
     } catch (error) {
       say(`Save failed: ${error?.message || error}`);

@@ -109,6 +109,16 @@ export const MESSAGES = {
   'Higher space-missions request allowance': ['更高的航天任务请求额度', '宇宙ミッション取得の上限を拡大'],
   'Paste at least one key first.': ['请先粘贴至少一个密钥。', 'まずキーを 1 つ以上貼り付けてください。'],
   'Saving…': ['保存中…', '保存中…'],
+  'Saved to your local .env. Live now.': ['已保存到本机 .env。已立即生效。', 'ローカルの .env に保存しました。すぐに反映されました。'],
+  'Saved to your local .env. Rebuilding the site — refresh in about a minute.': ['已保存到本机 .env。正在重建网站——约一分钟后刷新页面。', 'ローカルの .env に保存しました。サイトを再構築中——約 1 分後に再読み込みしてください。'],
+  'Saved to your local .env. Restarting — this page reloads itself.': ['已保存到本机 .env。正在重启——页面会自动刷新。', 'ローカルの .env に保存しました。再起動中——ページは自動で再読み込みされます。'],
+  'Removed from your local .env. Live now.': ['已从本机 .env 移除。已立即生效。', 'ローカルの .env から削除しました。すぐに反映されました。'],
+  'Removed from your local .env. Rebuilding the site — refresh in about a minute.': ['已从本机 .env 移除。正在重建网站——约一分钟后刷新页面。', 'ローカルの .env から削除しました。サイトを再構築中——約 1 分後に再読み込みしてください。'],
+  'Removed from your local .env. Restarting — this page reloads itself.': ['已从本机 .env 移除。正在重启——页面会自动刷新。', 'ローカルの .env から削除しました。再起動中——ページは自動で再読み込みされます。'],
+  'Owner password': ['站长密码', 'オーナーパスワード'],
+  'Wrong owner password': ['站长密码错误', 'オーナーパスワードが違います'],
+  'Too many wrong passwords — try again later': ['密码错误次数过多——请稍后再试', 'パスワードの誤りが多すぎます——しばらくしてから再試行'],
+  'Owner password is not configured on this server': ['服务器尚未设置站长密码', 'サーバーにオーナーパスワードが未設定です'],
   'Remove this key from your saved configuration?': ['从已保存配置中移除这个密钥？', '保存済み設定からこのキーを削除しますか？'],
 
   // ── Command dock ────────────────────────────────
