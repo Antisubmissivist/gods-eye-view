@@ -55,6 +55,8 @@
  * board read as a departure board.
  */
 
+import { translateText } from './i18n/translate.js';
+
 /**
  * One-line kill switch. Flip to `false` and every chip goes back to a plain
  * instant text swap with no other code change.
@@ -446,7 +448,9 @@ function settle(element, expected, easeMs) {
  */
 export function setSplitFlapText(element, text, options = {}) {
   if (!element) return false;
-  const next = String(text ?? '');
+  // antist.ai host patch: translate at the source so the settled text and
+  // the flap glyphs agree (see src/i18n/translate.js).
+  const next = translateText(String(text ?? ''));
   // Upgrade to the permanent shell FIRST, so that one-time structural change
   // happens on a tick where the text is not changing. Every subsequent label
   // change is then a lone characterData mutation (invariant 1).
