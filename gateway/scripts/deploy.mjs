@@ -56,6 +56,8 @@ form.append(
 				main_module: MAIN_MODULE,
 				compatibility_date: COMPATIBILITY_DATE,
 				observability: { enabled: true },
+				// ACCESS_CLIENT_ID / ACCESS_CLIENT_SECRET 是用 secrets API 单独设的，重新部署时必须保留。
+				keep_bindings: ["secret_text"],
 			}),
 		],
 		{ type: "application/json" },

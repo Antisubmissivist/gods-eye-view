@@ -51,13 +51,27 @@ const SEO_HEAD = [
 ].join("");
 
 export default {
-	async fetch(request) {
+	async fetch(request, env) {
 		const url = new URL(request.url);
 		const target = new URL(originPath(url.pathname) + url.search, ORIGIN);
 
+		// gev.antist.ai 被 Access 锁住，只认这张服务令牌——隧道后门从此只有网关能进。
+		// 浏览器这一侧由 antist.ai/gods-eye + /api/* 上的 Access 应用把关（只放行 Antist）。
+		const headers = new Headers(request.headers);
+		headers.set("CF-Access-Client-Id", env.ACCESS_CLIENT_ID || "");
+		headers.set("CF-Access-Client-Secret", env.ACCESS_CLIENT_SECRET || "");
+		// 浏览器登录 antist.ai 后带着的 Access 凭证属于另一个应用，别让它混进隧道那一层
+		// （两张凭证同时出现时，隧道那道锁可能只看 cookie 不看服务令牌）。
+		headers.delete("cf-access-jwt-assertion");
+		const cookie = (headers.get("cookie") || "")
+			.split(/;\s*/)
+			.filter((part) => part && !part.startsWith("CF_Authorization="))
+			.join("; ");
+		if (cookie) headers.set("cookie", cookie);
+		else headers.delete("cookie");
 		const init = {
 			method: request.method,
-			headers: request.headers,
+			headers,
 			redirect: "manual",
 		};
 		if (request.method !== "GET" && request.method !== "HEAD") {
