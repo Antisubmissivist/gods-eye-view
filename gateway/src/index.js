@@ -40,6 +40,22 @@ function originPath(pathname) {
 /** 看起来是文件（带静态扩展名）的请求。 */
 const ASSET_EXT = /\.(?:js|mjs|css|json|jsonl|geojson|glb|gltf|wasm|png|jpe?g|webp|avif|gif|svg|ico|ttf|woff2?|xml|txt|map|pbf)$/i;
 
+/**
+ * ⛔ 源站（gev.antist.ai）那道 Access 锁认了服务令牌后，会在响应里下发**它自己的**
+ *    CF_Authorization cookie。原样转回浏览器 = 覆盖掉 antist.ai 正门那张真 cookie，
+ *    之后页面的 JS/CSS 请求全被正门打回登录页 → 只剩无样式的 HTML 骨架（2026-09-23 实测事故）。
+ *    所以所有响应都要把 Access 的 cookie 摘掉，其余 Set-Cookie 原样保留。
+ */
+function stripAccessCookies(source) {
+	const headers = new Headers(source);
+	const cookies = source.getSetCookie ? source.getSetCookie() : [];
+	headers.delete("set-cookie");
+	for (const cookie of cookies) {
+		if (!/^CF_(Authorization|AppSession|Binding)=/i.test(cookie)) headers.append("set-cookie", cookie);
+	}
+	return headers;
+}
+
 const SEO_HEAD = [
 	'<link rel="canonical" href="https://antist.ai/gods-eye/">',
 	'<meta name="description" content="God\'s Eye View — 开源的空间情报驾驶舱：摄影测量级 3D 地球，实时公开的航班、军机、卫星、地震、摄像头与电台数据。数据源全部公开可查，代码 MIT 开源。">',
@@ -106,13 +122,17 @@ export default {
 			const patched = html.includes("</head>")
 				? html.replace("</head>", `${SEO_HEAD}</head>`)
 				: html;
-			const headers = new Headers(upstream.headers);
+			const headers = stripAccessCookies(upstream.headers);
 			headers.delete("content-length");
 			headers.delete("x-frame-options");
 			headers.delete("content-security-policy");
 			return new Response(patched, { status: upstream.status, headers });
 		}
 
-		return upstream;
+		return new Response(upstream.body, {
+			status: upstream.status,
+			statusText: upstream.statusText,
+			headers: stripAccessCookies(upstream.headers),
+		});
 	},
 };
