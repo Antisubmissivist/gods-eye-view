@@ -265,9 +265,13 @@ export async function initKeySetup({
 
   const submitUpdates = async (updates, doneVerb) => {
     if (disposed || busy) return;
-    const googleWasUnset = !status?.keys?.find(
-      (key) => key.id === 'google-maps',
-    )?.set;
+    // antist.ai host patch: a Cesium ion token ALSO unlocks Google 3D (ion-hosted
+    // route), so the keyless-basemap strip must fire for either key — upstream
+    // only checked Google, and a first ion save left the URL pinned to Esri.
+    const photorealKeyIds = ['google-maps', 'cesium-ion'];
+    const googleWasUnset = !status?.keys?.some(
+      (key) => photorealKeyIds.includes(key.id) && key.set,
+    );
     busy = true;
     applyButton?.setAttribute('aria-disabled', 'true');
     say('Saving…');
@@ -287,7 +291,12 @@ export async function initKeySetup({
       for (const input of root.querySelectorAll('input[data-env-var]'))
         input.value = '';
       render(payload.status);
-      if (googleWasUnset && payload.saved?.includes('GOOGLE_MAPS_API_KEY')) {
+      if (
+        googleWasUnset &&
+        payload.saved?.some((name) =>
+          ['GOOGLE_MAPS_API_KEY', 'CESIUM_ION_TOKEN'].includes(name),
+        )
+      ) {
         const strip = () => {
           try {
             const next = stripKeylessBasemapFromHash(

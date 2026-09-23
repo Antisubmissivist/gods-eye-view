@@ -37,8 +37,11 @@ const server = http.createServer((req, res) => {
 			port: UPSTREAM_PORT,
 			path,
 			method: req.method,
-			// Host 必须是 localhost —— vite 的 allowedHosts 只放行 localhost/127.0.0.1/.local。
-			headers: { ...req.headers, host: `localhost:${UPSTREAM_PORT}` },
+			// Host 原样保留（127.0.0.1:4174 / localhost:4174，都在 vite allowedHosts 里）。
+			// ⛔ 别改写成 localhost:4173：密钥面板的防伪检查要求 Origin 与 Host 完全一致，
+			//    改写后浏览器发来的 Origin http://127.0.0.1:4174 永远对不上 → 保存一律
+			//    "Cross-origin requests are refused"（2026-09-23 实测）。
+			headers: { ...req.headers, host: req.headers.host || `127.0.0.1:${PORT}` },
 		},
 		(upstreamRes) => {
 			res.writeHead(upstreamRes.statusCode || 502, upstreamRes.headers);
