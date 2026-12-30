@@ -108,6 +108,7 @@ export async function getOpenSkyToken() {
           method: 'POST',
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           body: `grant_type=client_credentials&client_id=${encodeURIComponent(clientId)}&client_secret=${encodeURIComponent(clientSecret)}`,
+          signal: AbortSignal.timeout(4500),
         },
       );
 
@@ -472,7 +473,7 @@ export function openSkyProxy() {
 
         let upstream = await fetch(
           'https://opensky-network.org/api/states/all?extended=1',
-          { headers },
+          { headers, signal: AbortSignal.timeout(5000) },
         );
         // Auto-mode fallback: if OAuth was rejected, retry with Basic credentials
         if (

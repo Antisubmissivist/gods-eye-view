@@ -1,17 +1,20 @@
 {
-	// antist-ai-gods-eye：只做一件事 —— 把 antist.ai 上属于 God's Eye View 的路径
-	// 转发到本机隧道（gev.antist.ai → cloudflared → localhost:4173）。
+	// antist-ai-gods-eye: Standalone $0 Cloudflare Worker serving both static assets
+	// (dist-worker/gods-eye/*) and all public /api/* data + OpenCode Go AI endpoints.
 	//
-	// ⛔ 为什么不整块接管 /api/*：主站的 /api/v1、/api/turingtest、/api/ischinauser
-	//    也在那块命名空间里。整块接管 = 主站对外 API 全部经过本 Worker，爆炸半径太大。
-	//    所以这里逐个列出 GEV 真正用到的前缀（来源：gods-eye-view 客户端源码实测）。
-	//    上游将来新增端点 → 这里补一条 route，并同步 gateway/src/index.js 与 skill 文档。
+	// ⛔ Never hijack /api/* wholesale: antist.ai main site owns /api/v1, /api/turingtest,
+	//    /api/philosophy-test, /api/ischinauser. Keep explicit GEV-only prefixes here.
 	"$schema": "node_modules/wrangler/config-schema.json",
 	"name": "antist-ai-gods-eye",
 	"main": "src/index.js",
 	"compatibility_date": "2026-09-01",
+	"compatibility_flags": ["nodejs_compat"],
 	"observability": { "enabled": true },
-	"vars": { "ORIGIN": "https://gev.antist.ai" },
+	"assets": {
+		"directory": "../dist-worker",
+		"binding": "ASSETS",
+		"run_worker_first": true
+	},
 	"routes": [
 		{ "pattern": "antist.ai/gods-eye*", "zone_id": "3da215826a4e9241886afd41e2bd9b87" },
 
