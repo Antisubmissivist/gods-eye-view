@@ -11,7 +11,28 @@ import { GEV_REALTIME_TOOLS } from '../../server/providers/openai/tools.js';
 
 const OPENCODE_GO_URL = 'https://opencode.ai/inference/go/openai/v1/chat/completions';
 const OPENCODE_MODEL = 'glm-5.3-flash';
+const WORKERS_AI_FALLBACK_MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
 const OPENCODE_UA = 'antist-ai-gods-eye/1.0 (+https://antist.ai/gods-eye/)';
+
+async function runWorkersAiText(env, messages, maxTokens, temperature = 0.2) {
+  if (!env?.AI || typeof env.AI.run !== 'function') return null;
+  try {
+    const res = await env.AI.run(WORKERS_AI_FALLBACK_MODEL, {
+      messages,
+      max_tokens: maxTokens,
+      temperature,
+    });
+    const text =
+      typeof res?.response === 'string'
+        ? res.response
+        : typeof res?.choices?.[0]?.message?.content === 'string'
+          ? res.choices[0].message.content
+          : '';
+    return text.trim() || null;
+  } catch {
+    return null;
+  }
+}
 
 const HUD_CACHE_TTL_SEC = 600; // 10 min edge cache per normalized context
 const HUD_RATE_PER_MIN = 15;
@@ -107,7 +128,7 @@ export async function handleHudSummary(request, env, ctx) {
   }
 
   const apiKey = String(env.OPENCODE_API_KEY || '').trim();
-  if (!apiKey) {
+  if (!apiKey && !env?.AI) {
     return Response.json(
       { summary: null, error: null },
       { status: 200, headers: { 'Cache-Control': 'no-store' } },
@@ -148,47 +169,60 @@ export async function handleHudSummary(request, env, ctx) {
     return new Response(cached.body, { status: 200, headers });
   }
 
-  try {
-    const sessionHash = (await sha256Hex(`hud:${ip}`)).slice(0, 16);
-    const resp = await fetch(OPENCODE_GO_URL, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-        'User-Agent': OPENCODE_UA,
-        'x-opencode-session': `gev-hud-${sessionHash}`,
-      },
-      body: JSON.stringify({
-        model: OPENCODE_MODEL,
-        temperature: 0.2,
-        max_tokens: 48,
-        messages: [
-          {
-            role: 'system',
-            content: [
-              "Write one concise intelligence-HUD summary for God's Eye View.",
-              'Use only the supplied place, street, nearby-place, and enabled-layer text labels.',
-              'Prefer the clearest named place and include a relevant enabled layer only when useful.',
-              'Do not infer from coordinates or invent a place.',
-              'Output exactly five words with no title, punctuation, markdown, or introductory phrase.',
-            ].join(' '),
-          },
-          { role: 'user', content: canonicalContext },
-        ],
-      }),
-      signal: AbortSignal.timeout(12_000),
-    });
+  const hudMessages = [
+    {
+      role: 'system',
+      content: [
+        "Write one concise intelligence-HUD summary for God's Eye View.",
+        'Use only the supplied place, street, nearby-place, and enabled-layer text labels.',
+        'Prefer the clearest named place and include a relevant enabled layer only when useful.',
+        'Do not infer from coordinates or invent a place.',
+        'Output exactly five words with no title, punctuation, markdown, or introductory phrase.',
+      ].join(' '),
+    },
+    { role: 'user', content: canonicalContext },
+  ];
 
-    if (!resp.ok) {
-      // Passive fallback: never break the HUD if upstream is busy or 429.
-      return Response.json(
-        { summary: null, error: null },
-        { status: 200, headers: { 'Cache-Control': 'no-store' } },
-      );
+  try {
+    let rawText = '';
+    let providerHeader = 'opencode';
+
+    if (apiKey) {
+      const sessionHash = (await sha256Hex(`hud:${ip}`)).slice(0, 16);
+      try {
+        const resp = await fetch(OPENCODE_GO_URL, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            'Content-Type': 'application/json',
+            'User-Agent': OPENCODE_UA,
+            'x-opencode-session': `gev-hud-${sessionHash}`,
+          },
+          body: JSON.stringify({
+            model: OPENCODE_MODEL,
+            temperature: 0.2,
+            max_tokens: 48,
+            messages: hudMessages,
+          }),
+          signal: AbortSignal.timeout(12_000),
+        });
+        if (resp.ok) {
+          const data = await resp.json().catch(() => ({}));
+          rawText = data?.choices?.[0]?.message?.content || '';
+        }
+      } catch {
+        // Fall through to Workers AI fallback below.
+      }
     }
 
-    const data = await resp.json().catch(() => ({}));
-    const rawText = data?.choices?.[0]?.message?.content || '';
+    if (!rawText) {
+      const fb = await runWorkersAiText(env, hudMessages, 48, 0.2);
+      if (fb) {
+        rawText = fb;
+        providerHeader = 'workers-ai-fallback';
+      }
+    }
+
     const summary = toFiveWordHudSummary(rawText);
     const payload = JSON.stringify({ summary: summary || null, error: null });
 
@@ -198,6 +232,7 @@ export async function handleHudSummary(request, env, ctx) {
         headers: {
           'Content-Type': 'application/json; charset=utf-8',
           'Cache-Control': `public, max-age=${HUD_CACHE_TTL_SEC}`,
+          'X-GEV-AI-Provider': providerHeader,
         },
       });
       ctx.waitUntil(cache.put(cacheKey, cacheResp.clone()));
@@ -209,6 +244,7 @@ export async function handleHudSummary(request, env, ctx) {
         'Content-Type': 'application/json; charset=utf-8',
         'Cache-Control': 'no-store',
         'X-GEV-Cache': 'MISS',
+        'X-GEV-AI-Provider': providerHeader,
       },
     });
   } catch {
@@ -228,7 +264,7 @@ export async function handleVoiceCommand(request, env) {
   }
 
   const apiKey = String(env.OPENCODE_API_KEY || '').trim();
-  if (!apiKey) {
+  if (!apiKey && !env?.AI) {
     return Response.json(
       { error: 'AI command service is not configured.' },
       { status: 503, headers: { 'Cache-Control': 'no-store' } },
@@ -262,7 +298,62 @@ export async function handleVoiceCommand(request, env) {
     );
   }
 
+  const fallbackVoiceViaWorkersAi = async () => {
+    const allowedList = Array.from(VOICE_ALLOWED_ACTIONS).join(', ');
+    const fbRaw = await runWorkersAiText(
+      env,
+      [
+        {
+          role: 'system',
+          content: [
+            "You are the tactical voice copilot for God's Eye View (3D Earth globe).",
+            `Return ONLY valid raw JSON: {"reply":"short reply under 18 words in ${language}","actions":[{"name":"<tool>","arguments":{...}}]}.`,
+            `Allowed tool names: ${allowedList}.`,
+            'For fly_to_location use locationId (austin/sf/nyc/tokyo/london/paris/dubai/dc) or query. For set_layer_visibility use layerId (flights/military/satellites/earthquakes/firms/traffic/bikeshare/transit/cctv/radio/launches/installations/cables/ships) and enabled (boolean). For set_visual_style use style (normal/retro/surveillance/thermal/anime/noir/snow).',
+          ].join(' '),
+        },
+        { role: 'user', content: transcript },
+      ],
+      320,
+      0.1,
+    );
+    if (!fbRaw) return null;
+    try {
+      const cleaned = fbRaw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+      const parsed = JSON.parse(cleaned);
+      const actions = (Array.isArray(parsed?.actions) ? parsed.actions : [])
+        .filter((a) => a?.name && VOICE_ALLOWED_ACTIONS.has(a.name))
+        .slice(0, 4)
+        .map((a) => ({
+          name: a.name,
+          arguments: a.arguments && typeof a.arguments === 'object' ? a.arguments : {},
+        }));
+      const reply = String(parsed?.reply || '').trim() || 'Command executed.';
+      return Response.json(
+        { reply, actions },
+        {
+          status: 200,
+          headers: {
+            'Cache-Control': 'no-store',
+            'X-GEV-AI-Provider': 'workers-ai-fallback',
+          },
+        },
+      );
+    } catch {
+      return null;
+    }
+  };
+
   try {
+    if (!apiKey) {
+      const fbResp = await fallbackVoiceViaWorkersAi();
+      if (fbResp) return fbResp;
+      return Response.json(
+        { error: 'AI command service unavailable.' },
+        { status: 503, headers: { 'Cache-Control': 'no-store' } },
+      );
+    }
+
     const sessionHash = (await sha256Hex(`voice:${ip}`)).slice(0, 16);
     const resp = await fetch(OPENCODE_GO_URL, {
       method: 'POST',
@@ -294,14 +385,15 @@ export async function handleVoiceCommand(request, env) {
       signal: AbortSignal.timeout(18_000),
     });
 
-    if (resp.status === 429) {
-      return Response.json(
-        { error: 'AI copilot is busy right now. Try again shortly.' },
-        { status: 429, headers: { 'Cache-Control': 'no-store' } },
-      );
-    }
-
     if (!resp.ok) {
+      const fbResp = await fallbackVoiceViaWorkersAi();
+      if (fbResp) return fbResp;
+      if (resp.status === 429) {
+        return Response.json(
+          { error: 'AI copilot is busy right now. Try again shortly.' },
+          { status: 429, headers: { 'Cache-Control': 'no-store' } },
+        );
+      }
       return Response.json(
         { error: `AI command upstream error (${resp.status})` },
         { status: 502, headers: { 'Cache-Control': 'no-store' } },
@@ -336,9 +428,14 @@ export async function handleVoiceCommand(request, env) {
 
     return Response.json(
       { reply, actions },
-      { status: 200, headers: { 'Cache-Control': 'no-store' } },
+      {
+        status: 200,
+        headers: { 'Cache-Control': 'no-store', 'X-GEV-AI-Provider': 'opencode' },
+      },
     );
   } catch {
+    const fbResp = await fallbackVoiceViaWorkersAi();
+    if (fbResp) return fbResp;
     return Response.json(
       { error: 'AI command request timed out or failed.' },
       { status: 502, headers: { 'Cache-Control': 'no-store' } },
