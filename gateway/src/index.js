@@ -11,6 +11,8 @@
  */
 import { handleApiRequest } from './api-router.js';
 
+export { AiBudget } from './ai-budget.js';
+
 const APP_PREFIX = '/gods-eye';
 const ASSET_EXT =
   /\.(?:js|mjs|css|json|jsonl|geojson|glb|gltf|wasm|png|jpe?g|webp|avif|gif|svg|ico|ttf|woff2?|xml|txt|map|pbf)$/i;

@@ -18,6 +18,10 @@
 	"ai": {
 		"binding": "AI"
 	},
+	"durable_objects": {
+		"bindings": [{ "name": "AI_BUDGET", "class_name": "AiBudget" }]
+	},
+	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["AiBudget"] }],
 	"routes": [
 		{ "pattern": "antist.ai/gods-eye*", "zone_id": "3da215826a4e9241886afd41e2bd9b87" },
 

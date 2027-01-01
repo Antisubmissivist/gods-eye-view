@@ -8,6 +8,7 @@
  * Zero quota polling. Passive graceful degradation on 429 / upstream errors.
  */
 import { GEV_REALTIME_TOOLS } from '../../server/providers/openai/tools.js';
+import { takeAiCall } from './ai-budget.js';
 
 const OPENCODE_GO_URL = 'https://opencode.ai/inference/go/openai/v1/chat/completions';
 const OPENCODE_MODEL = 'glm-5.3-flash';
@@ -169,6 +170,13 @@ export async function handleHudSummary(request, env, ctx) {
     return new Response(cached.body, { status: 200, headers });
   }
 
+  if (!(await takeAiCall(env))) {
+    return Response.json(
+      { summary: null, error: null },
+      { status: 200, headers: { 'Cache-Control': 'no-store' } },
+    );
+  }
+
   const hudMessages = [
     {
       role: 'system',
@@ -295,6 +303,13 @@ export async function handleVoiceCommand(request, env) {
     return Response.json(
       { error: 'Empty command' },
       { status: 400, headers: { 'Cache-Control': 'no-store' } },
+    );
+  }
+
+  if (!(await takeAiCall(env))) {
+    return Response.json(
+      { error: "Today's AI commands are used up. They return at 00:00 UTC." },
+      { status: 429, headers: { 'Cache-Control': 'no-store' } },
     );
   }
 
