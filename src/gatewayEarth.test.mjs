@@ -21,6 +21,7 @@ import {
   placeFromElement,
   placeQuery,
 } from '../gateway/src/earth/life.js';
+import { namesIt } from '../gateway/src/earth/places.js';
 import {
   keepsSides,
   splitPlace,
@@ -383,6 +384,20 @@ test('"me" without a shared position says so instead of guessing', async (t) => 
     context(t),
   );
   assert.match(result.facts.error, /own position/);
+});
+
+test('a place that only shares a character with the name is not taken for it', () => {
+  const at = (display_name) => ({ display_name });
+  assert.equal(
+    namesIt('新宿站', at('展, 草悟道自行車道, 台中市, 台湾')),
+    false,
+  );
+  assert.equal(namesIt('浅草站', at('草衙, 中山四路, 高雄市, 台湾')), false);
+  assert.equal(
+    namesIt('羽田机场', at('东京国际机场, 羽田空港, 大田区, 日本')),
+    true,
+  );
+  assert.equal(namesIt('Shinjuku Station', at('新宿駅, 日本')), true);
 });
 
 test('a partial place search never claims to be complete', async (t) => {

@@ -211,7 +211,8 @@ function instructions(lang, view, me) {
           MY_PLACE[lang],
           '" on the map.',
         ),
-    'You can also find places to eat, stay or shop, plan routes, and switch layers on the globe. You cannot book or pay: say that the links under the answer open the booking page, and never claim that something was booked, is free, good or cheap.',
+    'You can also find places to eat, stay or shop, plan routes, and switch layers on the globe. You cannot book or pay: say that the links under the answer open the booking page, and never claim that something was booked or has a free table or room. Say how good or expensive a place is only with the rating and price in the result; if it has none, say that is not known.',
+    'Only open_now tells whether a place is open at this moment; if it is missing, say that is not known. On the dates in special_hours those replace the usual hours. Do not state the current time.',
     'Call a tool whenever the question is about aircraft, earthquakes, fires, places, routes, layers, or going somewhere. Call several if the question has several parts. If one part depends on another result, wait for that result first.',
     `Then answer in ${LANGUAGES[lang]}, in at most three short sentences that answer exactly what was asked, starting with the answer itself.`,
     'A lookup lists only the first few results. Never conclude that something did not happen because it is missing from that list; look again with the place set.',
@@ -477,6 +478,8 @@ async function handleAsk(request, env, ctx, internal) {
       lon: Number(near(body.view?.lon, 180)),
     },
     me: readPoint(body.me),
+    // Google's places and routes may only be shown on Google's own globe.
+    world: body.world === 'google' ? 'google' : null,
     before: readBefore(body.before),
     seen: readSeen(body.before),
     worldFires: () => worldFires(env, ctx),

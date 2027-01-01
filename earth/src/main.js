@@ -357,6 +357,7 @@ async function ask(question) {
         lang,
         view: globe?.center() ?? { lat: 20, lon: 0 },
         me: me && { lat: me.lat, lon: me.lon },
+        world: globe?.world.kind,
         before: known.slice(-2),
       },
       (event) => {

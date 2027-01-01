@@ -6,10 +6,13 @@
 /** Every number anywhere in the facts, including inside text and field names. */
 function collectNumbers(value, into) {
   if (typeof value === 'number') into.push(Math.abs(value));
-  else if (typeof value === 'string')
+  else if (typeof value === 'string') {
     for (const match of value.matchAll(/\d+(?:\.\d+)?/g))
       into.push(Number(match[0]));
-  else if (value && typeof value === 'object')
+    // "23:00" may be said as "11 PM".
+    for (const [, hour] of value.matchAll(/\b(\d\d):\d\d\b/g))
+      into.push(hour % 12 || 12);
+  } else if (value && typeof value === 'object')
     for (const [key, item] of Object.entries(value)) {
       collectNumbers(key, into);
       collectNumbers(item, into);
@@ -67,6 +70,10 @@ const PHRASES = {
     fires: (f, p) =>
       `Satellites made ${f.fire_detections} fire detections in the past 24 hours, ${p}.`,
     fire: (s) => ` The strongest spot is in ${s}.`,
+    rated: ([p]) =>
+      `First on Google Maps: ${p.name}${p.rating ? `, rated ${p.rating} by ${p.reviews} people` : ''}, ${p.distance_m} m away.`,
+    routeNow: (f) =>
+      `${f.from} to ${f.to} is ${f.distance_km} km and takes ${f.minutes_now} minutes now.`,
     places: (f) =>
       `${f.count} places found within ${f.within_m} m${f.places[0] ? `; the nearest is ${f.places[0].name}, ${f.places[0].distance_m} m away.` : '.'}`,
     route: (f) =>
@@ -94,6 +101,10 @@ const PHRASES = {
     fires: (f, p) =>
       `过去 24 小时，卫星在${p}探测到 ${f.fire_detections} 个火点。`,
     fire: (s) => `最强的一处在${s}。`,
+    rated: ([p]) =>
+      `Google Maps 排在第一的是 ${p.name}${p.rating ? `，${p.reviews} 人评分 ${p.rating}` : ''}，距离 ${p.distance_m} 米。`,
+    routeNow: (f) =>
+      `从 ${f.from} 到 ${f.to} 全程 ${f.distance_km} 公里，现在出发要 ${f.minutes_now} 分钟。`,
     places: (f) =>
       `${f.within_m} 米内找到 ${f.count} 处${f.places[0] ? `，最近的是 ${f.places[0].name}，距离 ${f.places[0].distance_m} 米。` : '。'}`,
     route: (f) =>
@@ -121,6 +132,10 @@ const PHRASES = {
     fires: (f, p) =>
       `過去 24 時間に、衛星が${p}で ${f.fire_detections} 件の火災を検知しました。`,
     fire: (s) => `最も強いのは${s}です。`,
+    rated: ([p]) =>
+      `Google Maps の先頭は ${p.name}${p.rating ? `、${p.reviews} 人の評価は ${p.rating}` : ''}、${p.distance_m} m です。`,
+    routeNow: (f) =>
+      `${f.from} から ${f.to} まで ${f.distance_km} km、いま出発すると ${f.minutes_now} 分です。`,
     places: (f) =>
       `${f.within_m} m 以内に ${f.count} 件見つかりました${f.places[0] ? `。一番近いのは ${f.places[0].name}、${f.places[0].distance_m} m です。` : '。'}`,
     route: (f) =>
@@ -160,6 +175,9 @@ function describeFacts(facts, words) {
     const name = spot && [spot.area, spot.country].filter(Boolean).join(', ');
     return words.fires(facts, place) + (name ? words.fire(name) : '');
   }
+  if (facts.kind === 'places' && !facts.within_m)
+    return words.rated(facts.places);
+  if (facts.minutes_now) return words.routeNow(facts);
   return (words[facts.kind] ?? words.place)(facts);
 }
 

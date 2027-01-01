@@ -89,19 +89,31 @@ export function placeFromRow(row) {
   };
 }
 
+/**
+ * Chinese and Japanese names the map lacks are matched by single characters:
+ * "新宿站" became a statue in Taiwan. Most of them must really be there.
+ */
+export function namesIt(query, row) {
+  const signs = new Set(
+    query.match(/[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}]/gu) ?? [],
+  );
+  const found = [...signs].filter((sign) => row.display_name?.includes(sign));
+  return !signs.size || found.length > signs.size / 2;
+}
+
 /** The best match for a place name, named in the visitor's language. */
 export async function findPlace(query, lang, ctx) {
   const params = new URLSearchParams({
     format: 'jsonv2',
     q: String(query).slice(0, 120),
-    limit: '1',
+    limit: '5',
     'accept-language': nameLanguages(lang),
   });
   const rows = await cachedJson(
     `https://nominatim.openstreetmap.org/search?${params}`,
     ctx,
   );
-  return placeFromRow(rows?.[0]);
+  return placeFromRow(rows?.find((row) => namesIt(String(query), row)));
 }
 
 /** "State, Country" for a point, or null over open sea. */

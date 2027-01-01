@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { AI_CALLS_PER_DAY, AiBudget, takeAiCall } from '../gateway/src/ai-budget.js';
-import { handleHudSummary, handleVoiceCommand } from '../gateway/src/ai-handlers.js';
+import {
+  AI_CALLS_PER_DAY,
+  AiBudget,
+  takeAiCall,
+  takeCall,
+} from '../gateway/src/ai-budget.js';
+import {
+  handleHudSummary,
+  handleVoiceCommand,
+} from '../gateway/src/ai-handlers.js';
 
 function budgetEnv(saved) {
   const data = new Map(saved ? [['budget', saved]] : []);
@@ -16,9 +24,23 @@ const today = () => new Date().toISOString().slice(0, 10);
 
 test('the AI budget ends at the daily limit and renews on a new day', async () => {
   const env = budgetEnv({ day: '2020-01-01', used: AI_CALLS_PER_DAY });
-  for (let i = 0; i < AI_CALLS_PER_DAY; i++) assert.equal(await takeAiCall(env), true);
+  for (let i = 0; i < AI_CALLS_PER_DAY; i++)
+    assert.equal(await takeAiCall(env), true);
   assert.equal(await takeAiCall(env), false);
-  assert.deepEqual(env.data.get('budget'), { day: today(), used: AI_CALLS_PER_DAY });
+  assert.deepEqual(env.data.get('budget'), {
+    day: today(),
+    used: AI_CALLS_PER_DAY,
+  });
+});
+
+test('each budget has its own limit, and a missing limit allows nothing', async () => {
+  const env = budgetEnv();
+  assert.equal(await takeCall(env, 'google-searchText', 1), true);
+  assert.equal(await takeCall(env, 'google-searchText', 1), false);
+  assert.equal(
+    await takeCall(budgetEnv(), 'google-searchText', undefined),
+    false,
+  );
 });
 
 test('no AI call is made without a working counter', async () => {
@@ -30,7 +52,9 @@ test('a used-up budget stops both endpoints before any provider is asked', async
     throw new Error('a provider was asked');
   });
   const previous = globalThis.caches;
-  globalThis.caches = { default: { match: async () => undefined, put: async () => {} } };
+  globalThis.caches = {
+    default: { match: async () => undefined, put: async () => {} },
+  };
   t.after(() => {
     globalThis.caches = previous;
   });
@@ -40,10 +64,17 @@ test('a used-up budget stops both endpoints before any provider is asked', async
     AI: { run: () => assert.fail('Workers AI was asked') },
   };
   const post = (body) =>
-    new Request('https://antist.ai/api/openai/x', { method: 'POST', body: JSON.stringify(body) });
+    new Request('https://antist.ai/api/openai/x', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
   const ctx = { waitUntil() {} };
 
-  const voice = await handleVoiceCommand(post({ transcript: 'zoom to globe' }), env, ctx);
+  const voice = await handleVoiceCommand(
+    post({ transcript: 'zoom to globe' }),
+    env,
+    ctx,
+  );
   assert.equal(voice.status, 429);
   assert.match((await voice.json()).error, /used up/);
   const hud = await handleHudSummary(post({ place: 'Tokyo' }), env, ctx);

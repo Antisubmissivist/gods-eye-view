@@ -1,5 +1,5 @@
 /**
- * One site-wide daily budget for AI calls.
+ * Site-wide daily budgets: one for AI calls, one for each paid-if-exceeded API.
  *
  * The per-IP limit in ai-handlers.js lives in the memory of a single Worker
  * instance, so changing IP or data center resets it. This counter is a single
@@ -13,25 +13,30 @@ export class AiBudget {
     this.storage = ctx.storage;
   }
 
-  async fetch() {
+  async fetch(request) {
+    const limit = Number(new URL(request.url).searchParams.get('limit'));
     const day = new Date().toISOString().slice(0, 10);
     const saved = await this.storage.get('budget');
     const used = saved?.day === day ? saved.used : 0;
-    if (used >= AI_CALLS_PER_DAY) return Response.json({ ok: false, used });
+    if (!(used < limit)) return Response.json({ ok: false, used });
     await this.storage.put('budget', { day, used: used + 1 });
     return Response.json({ ok: true, used: used + 1 });
   }
 }
 
-/** True if this call may reach an AI provider. No counter means no AI. */
-export async function takeAiCall(env) {
+/** Count one call of the named budget. No working counter means no call. */
+export async function takeCall(env, name, limit) {
   try {
-    const stub = env.AI_BUDGET.get(env.AI_BUDGET.idFromName('global'));
-    const { ok, used } = await (await stub.fetch('https://budget/')).json();
-    if (!ok) console.warn(`[AI budget] daily limit reached (${used})`);
+    const stub = env.AI_BUDGET.get(env.AI_BUDGET.idFromName(name));
+    const request = new Request(`https://budget/?limit=${limit}`);
+    const { ok, used } = await (await stub.fetch(request)).json();
+    if (!ok) console.warn(`[budget] ${name}: daily limit reached (${used})`);
     return ok === true;
   } catch (error) {
-    console.error('[AI budget] unavailable', error?.message || String(error));
+    console.error(`[budget] ${name}:`, error?.message || String(error));
     return false;
   }
 }
+
+/** True if this call may reach an AI provider. */
+export const takeAiCall = (env) => takeCall(env, 'global', AI_CALLS_PER_DAY);

@@ -73,16 +73,18 @@ export const TEXT = {
     routeTo: (name) => `How do I get from my location to ${name}?`,
     metresAway: (m) =>
       m < 1000 ? `${m} m away` : `${(m / 1000).toFixed(1)} km away`,
-    openPlace: (place) =>
-      [place.cuisine, place.opening_hours].filter(Boolean).join(' · '),
     modes: {
       car: 'By car',
       foot: 'On foot',
       bike: 'By bike',
       transit: 'By train or bus',
     },
-    routeSum: (km, min) =>
-      `${km} km, usually ${min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`}`,
+    openNow: 'Open now',
+    closedNow: 'Closed now',
+    specialHours: 'Different on',
+    routeSum: (km, min) => `${km} km, usually ${duration(min, 'en')}`,
+    routeNow: (km, min, mode) =>
+      `${km} km, ${duration(min, 'en')} ${mode === 'car' ? 'with the traffic now' : 'if you leave now'}`,
     title: 'Ask the Earth',
     intro:
       'One Earth from space to your street. Ask what is happening, where to eat, or how to get there.',
@@ -213,11 +215,13 @@ export const TEXT = {
     goThere: '从我这里怎么走',
     routeTo: (name) => `从我的位置到${name}怎么走？`,
     metresAway: (m) => (m < 1000 ? `${m} 米` : `${(m / 1000).toFixed(1)} 公里`),
-    openPlace: (place) =>
-      [place.cuisine, place.opening_hours].filter(Boolean).join(' · '),
     modes: { car: '开车', foot: '步行', bike: '骑车', transit: '坐电车或公交' },
-    routeSum: (km, min) =>
-      `${km} 公里，通常 ${min < 60 ? `${min} 分钟` : `${Math.floor(min / 60)} 小时 ${min % 60} 分钟`}`,
+    openNow: '营业中',
+    closedNow: '现在没开',
+    specialHours: '特殊日期',
+    routeSum: (km, min) => `${km} 公里，通常 ${duration(min, 'zh')}`,
+    routeNow: (km, min, mode) =>
+      `${km} 公里，${mode === 'car' ? '按现在的路况' : '现在出发'} ${duration(min, 'zh')}`,
     title: '问问地球',
     intro: '从太空到你家门口，同一个地球。问它正在发生什么、去哪吃、怎么走。',
     askLabel: '你的问题',
@@ -345,11 +349,13 @@ export const TEXT = {
     goThere: '現在地からの道順',
     routeTo: (name) => `現在地から${name}までの行き方は？`,
     metresAway: (m) => (m < 1000 ? `${m} m` : `${(m / 1000).toFixed(1)} km`),
-    openPlace: (place) =>
-      [place.cuisine, place.opening_hours].filter(Boolean).join(' · '),
     modes: { car: '車', foot: '徒歩', bike: '自転車', transit: '電車・バス' },
-    routeSum: (km, min) =>
-      `${km} km、通常 ${min < 60 ? `${min} 分` : `${Math.floor(min / 60)} 時間 ${min % 60} 分`}`,
+    openNow: '営業中',
+    closedNow: '営業時間外',
+    specialHours: '特別営業',
+    routeSum: (km, min) => `${km} km、通常 ${duration(min, 'ja')}`,
+    routeNow: (km, min, mode) =>
+      `${km} km、${mode === 'car' ? '現在の交通状況で' : 'いま出発して'} ${duration(min, 'ja')}`,
     title: '地球に聞く',
     intro:
       '宇宙から街角まで、ひとつの地球。いま起きていること、食事の場所、行き方を聞けます。',
@@ -414,6 +420,38 @@ export const TEXT = {
     engine: 'オープンソースのエンジン',
   },
 };
+
+function duration(minutes, lang) {
+  const [hour, minute] = {
+    en: [' h ', ' min'],
+    zh: [' 小时 ', ' 分钟'],
+    ja: [' 時間 ', ' 分'],
+  }[lang];
+  return minutes < 60
+    ? `${minutes}${minute}`
+    : `${Math.floor(minutes / 60)}${hour}${minutes % 60}${minute}`;
+}
+
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const WORDS = {
+  zh: { Closed: '休息', 'Open 24 hours': '24 小时营业', to: '到' },
+  ja: { Closed: '休業', 'Open 24 hours': '24 時間営業', to: 'から' },
+};
+
+/** Opening hours as Google writes them, with the days in the page's language. */
+export function localDays(text, lang) {
+  if (lang === 'en') return text;
+  const format = new Intl.DateTimeFormat(locale[lang], {
+    weekday: 'short',
+    timeZone: 'UTC',
+  });
+  return text
+    .replace(/\b(Sun|Mon|Tue|Wed|Thu|Fri|Sat)\b/g, (day) =>
+      // 2023-01-01 was a Sunday.
+      format.format(Date.UTC(2023, 0, 1 + DAYS.indexOf(day))),
+    )
+    .replace(/Closed|Open 24 hours|\bto\b/g, (word) => WORDS[lang][word]);
+}
 
 export function metres(value, lang) {
   return Number.isFinite(value)

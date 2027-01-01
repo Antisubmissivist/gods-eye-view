@@ -1,11 +1,12 @@
 /** The words beside the globe: now, one answer, one thing, or the layers. */
-import { TEXT, ago, clock } from './strings.js';
+import { TEXT, ago, clock, localDays } from './strings.js';
 import { LAYER_GROUPS } from './layers.js';
 
 const SOURCES = {
   flights: ['adsb.lol', 'https://www.adsb.lol'],
   earthquakes: ['USGS', 'https://earthquake.usgs.gov/earthquakes/map/'],
   fires: ['NASA FIRMS', 'https://firms.modaps.eosdis.nasa.gov/map/'],
+  google: ['Google Maps', 'https://maps.google.com'],
   places: ['OpenStreetMap', 'https://www.openstreetmap.org/copyright'],
   roads: ['OpenStreetMap', 'https://www.openstreetmap.org/copyright'],
   ships: ['Digitraffic / AISStream', 'https://www.digitraffic.fi/en/marine/'],
@@ -236,9 +237,7 @@ export function createColumn({ root, lang, act }) {
           figure: String(index + 1),
           tone: 'amber',
           title: place.name,
-          detail: [t.metresAway(place.distance_m), t.openPlace(place)]
-            .filter(Boolean)
-            .join(' · '),
+          detail: placeDetail(place),
           onclick: visit(index, 0.25, true),
           extra: linkRow(map.items[index].links, place.name, map.items[index]),
         }),
@@ -248,16 +247,37 @@ export function createColumn({ root, lang, act }) {
         row({
           figure: '',
           title: `${t.modes[facts.mode]} · ${placeWord(facts.from)} → ${placeWord(facts.to)}`,
-          detail: facts.distance_km
-            ? `${t.routeSum(facts.distance_km, facts.usual_minutes)}\n${facts.main_roads
-                .map((road) => road.name)
-                .join(' → ')}`
-            : '',
+          detail: facts.minutes_now
+            ? t.routeNow(facts.distance_km, facts.minutes_now, facts.mode)
+            : facts.distance_km
+              ? `${t.routeSum(facts.distance_km, facts.usual_minutes)}\n${facts.main_roads
+                  .map((road) => road.name)
+                  .join(' → ')}`
+              : '',
           extra: linkRow(map.links),
         }),
       ];
     return [];
   }
+
+  const placeDetail = (place) =>
+    [
+      [
+        place.rating &&
+          `★ ${place.rating} (${place.reviews.toLocaleString('en-US')})`,
+        place.price,
+        t.metresAway(place.distance_m),
+        place.cuisine,
+        { true: t.openNow, false: t.closedNow }[place.open_now],
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      place.opening_hours && localDays(place.opening_hours, lang),
+      place.special_hours &&
+        `${t.specialHours} ${localDays(place.special_hours, lang)}`,
+    ]
+      .filter(Boolean)
+      .join('\n');
 
   const placeWord = (name) => (/^(me|here)$/i.test(name) ? t.myPlace : name);
 

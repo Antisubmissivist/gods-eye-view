@@ -12,6 +12,7 @@ import {
   placesNear,
   routeBetween,
 } from './life.js';
+import { googlePlaces, googleRoute } from './google.js';
 
 const string = (description) => ({ type: 'string', description });
 const number = (description) => ({ type: 'number', description });
@@ -85,11 +86,18 @@ export const TOOLS = [
 TOOLS.push(
   tool(
     'find_places',
-    'Shops and services near a place: restaurants, cafes, hotels, pharmacies, stations and so on, nearest first. There are no ratings, prices or vacancies. For hotels and restaurants the page shows links where the visitor can book.',
+    'Shops and services near a place: restaurants, cafes, hotels, pharmacies, stations and so on, usually with Google ratings, price range and opening hours. It does not know room prices or what is free. For hotels and restaurants the page shows links where the visitor can book.',
     {
       category: choice(Object.keys(CATEGORIES), 'What to look for.'),
       wish: string(
         'One or two words the name or cuisine should contain, in English as OpenStreetMap writes cuisines, e.g. "sushi", "ramen", "italian". "any" if the visitor named nothing.',
+      ),
+      request: string(
+        'What the visitor wants, in their own words and without the place, e.g. "quiet sushi bar open late".',
+      ),
+      order: choice(
+        ['best', 'rating', 'nearest'],
+        'rating if the visitor wants the highest rated, nearest if they want the closest, otherwise best.',
       ),
       place: string(
         'Where, in English. "me" is the visitor\'s own position, "here" is the middle of the map.',
@@ -99,16 +107,18 @@ TOOLS.push(
       check_out: string('Hotels only: departure date as YYYY-MM-DD.'),
       adults: number('Hotels only. Default 2.'),
     },
-    ['category', 'wish', 'place'],
+    ['category', 'wish', 'request', 'order', 'place'],
   ),
   tool(
     'plan_route',
-    'A route drawn on the map, with distance and usual travel time. It does not know current traffic or train timetables; for "transit" the page gives a link to Google Maps instead.',
+    'A route drawn on the map, with distance and travel time. By car the time includes the traffic right now. For "transit" it gives the travel time where that is known, never the lines; the page links to Google Maps for those.',
     {
       from: string(
-        'Start, in English. "me" is the visitor\'s own position, "here" is the middle of the map.',
+        'Start, in English and with its city, e.g. "Shinjuku Station, Tokyo". "me" is the visitor\'s own position, "here" is the middle of the map.',
       ),
-      to: string('Destination, in English, or "me" or "here".'),
+      to: string(
+        'Destination, in English and with its city, or "me" or "here".',
+      ),
       mode: choice(['car', 'foot', 'bike', 'transit'], 'Default car.'),
     },
     ['from', 'to'],
@@ -175,7 +185,10 @@ async function resolveArea(args, context, { cityKm, maxKm }) {
   const known = context.seen?.get(query.toLowerCase());
   if (known) return { ...known, radiusKm: 300, name: query };
   const place = await findPlace(query, context.lang, context.ctx);
-  if (!place) throw new NotFound(`No place called "${query}" was found.`);
+  if (!place)
+    throw new NotFound(
+      `No place called "${query}" was found.${/[^\p{sc=Latin}\p{sc=Common}]/u.test(query) ? ' Try once more with its name in English and its city.' : ''}`,
+    );
   const half = place.spanKm / 2;
   return {
     name: place.name,
@@ -419,6 +432,28 @@ async function showPlace(args, context) {
 
 const AS_NAMED = { cityKm: 1, maxKm: 4000 };
 
+/** Everything found in one view, each place with where to read on or book. */
+function placesMap(area, places, category, stay, radiusM = 0) {
+  const farthest = places.length
+    ? Math.max(...places.map((place) => place.distanceM))
+    : radiusM;
+  return {
+    layer: null,
+    lat: area.lat,
+    lon: area.lon,
+    radiusKm: Math.max(0.35, (farthest / 1000) * 1.1),
+    focus: null,
+    tilt: true,
+    items: places.map((place) => ({
+      lat: place.lat,
+      lon: place.lon,
+      name: place.name,
+      links: bookingLinks(place, category, stay),
+    })),
+    spots: true,
+  };
+}
+
 async function findPlaces(args, context) {
   const category = CATEGORIES[args.category] ? args.category : 'restaurant';
   const area = await resolveArea(
@@ -428,6 +463,52 @@ async function findPlaces(args, context) {
   );
   if (!area) throw new NotFound('Say near which place to look.');
   const radius = clamp(args.radius_m, 200, 5000, 1000);
+  const stay = {
+    checkIn: args.check_in,
+    checkOut: args.check_out,
+    adults: clamp(args.adults, 1, 10, 2),
+  };
+  const common = {
+    kind: 'places',
+    category,
+    near: area.name ?? (/^me$/i.test(args.place) ? 'the visitor' : 'here'),
+    wish: args.wish || null,
+  };
+  const nearest = args.order === 'nearest';
+  const rated = await googlePlaces(
+    `${args.request || args.wish || ''} (${category.replace('_', ' ')})`,
+    area,
+    nearest ? Math.min(radius, 300) : radius,
+    context,
+  );
+  if (rated) {
+    if (nearest) rated.sort((a, b) => a.distanceM - b.distanceM);
+    if (args.order === 'rating')
+      rated.sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0));
+    return {
+      facts: {
+        ...common,
+        listed_by:
+          { nearest: 'distance', rating: 'rating' }[args.order] ?? 'fit',
+        note: 'The best matches on Google Maps, not every place there is. Vacancies are not known.',
+        places: rated.map((place) => ({
+          name: place.name,
+          distance_m: place.distanceM,
+          rating: place.rating,
+          reviews: place.reviews,
+          price: place.price,
+          open_now: place.openNow,
+          opening_hours: place.hours,
+          special_hours: place.specialHours,
+          address: place.address,
+          about: place.about,
+        })),
+      },
+      source: 'google',
+      at: Date.now(),
+      map: placesMap(area, rated, category, stay),
+    };
+  }
   const { places: all, partial } = await placesNear(
     category,
     args.wish,
@@ -436,18 +517,10 @@ async function findPlaces(args, context) {
     context,
   );
   const top = all.slice(0, 8);
-  const stay = {
-    checkIn: args.check_in,
-    checkOut: args.check_out,
-    adults: clamp(args.adults, 1, 10, 2),
-  };
   return {
     facts: {
-      kind: 'places',
-      category,
-      near: area.name ?? (/^me$/i.test(args.place) ? 'the visitor' : 'here'),
+      ...common,
       within_m: radius,
-      wish: args.wish || null,
       count:
         partial || all.length === 120 ? `at least ${all.length}` : all.length,
       ...(partial
@@ -470,24 +543,7 @@ async function findPlaces(args, context) {
     },
     source: 'places',
     at: Date.now(),
-    map: {
-      layer: null,
-      lat: area.lat,
-      lon: area.lon,
-      radiusKm: Math.max(
-        0.35,
-        ((top.at(-1)?.distanceM ?? radius) / 1000) * 1.1,
-      ),
-      focus: null,
-      tilt: true,
-      items: top.map((place) => ({
-        lat: place.lat,
-        lon: place.lon,
-        name: place.name,
-        links: bookingLinks(place, category, stay),
-      })),
-      spots: true,
-    },
+    map: placesMap(area, top, category, stay, radius),
   };
 }
 
@@ -515,6 +571,26 @@ async function planRoute(args, context) {
     to: to.name ?? args.to,
     mode,
   };
+  const whole = { ...middle, layer: null, focus: null, ends, links };
+  const live =
+    mode === 'car' || mode === 'transit'
+      ? await googleRoute(from, to, mode, context)
+      : null;
+  if (live)
+    return {
+      source: 'google',
+      at: Date.now(),
+      facts: {
+        ...facts,
+        distance_km: live.km,
+        minutes_now: live.minutes,
+        note:
+          mode === 'car'
+            ? 'Time with the traffic right now, from Google Maps.'
+            : 'Leaving now, from Google Maps. Lines and changes are not known here; the link under the answer shows them.',
+      },
+      map: { ...whole, tilt: half < 40, line: live.line },
+    };
   const found = { source: 'roads', at: Date.now() };
   if (mode === 'transit')
     return {
@@ -524,7 +600,7 @@ async function planRoute(args, context) {
         outcome:
           'Trains and buses are not known here; the page shows a link to Google Maps with this journey.',
       },
-      map: { ...middle, layer: null, focus: null, ends, links },
+      map: whole,
     };
   const route = await routeBetween(from, to, mode, context.ctx);
   if (!route)
@@ -538,15 +614,7 @@ async function planRoute(args, context) {
       main_roads: route.roads,
       note: 'Usual time without current traffic.',
     },
-    map: {
-      ...middle,
-      layer: null,
-      focus: null,
-      tilt: half < 40,
-      ends,
-      links,
-      line: route.line,
-    },
+    map: { ...whole, tilt: half < 40, line: route.line },
   };
 }
 

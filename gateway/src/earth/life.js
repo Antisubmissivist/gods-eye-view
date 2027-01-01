@@ -1,8 +1,9 @@
 /**
  * Everyday questions: where to eat or sleep, and how to get there.
  *
- * Places and roads come from OpenStreetMap. It has no ratings, prices or
- * vacancies, so none are claimed: a booking link opens the booking site with
+ * This is OpenStreetMap's part: walking, cycling, and everything else once
+ * Google's free share of the day is used (google.js). It has no ratings, prices
+ * or traffic, so none are claimed. A booking link opens the booking site with
  * the dates filled in, and the visitor decides and pays there.
  */
 import { distanceKm } from './places.js';
@@ -287,10 +288,12 @@ export function bookingLinks(place, category, stay = {}) {
   if (place.website) links.push({ kind: 'website', url: place.website });
   links.push({
     kind: 'google',
-    url: link('https://www.google.com/maps/search/', {
-      api: '1',
-      query: `${place.localName || place.name} ${place.lat.toFixed(5)},${place.lon.toFixed(5)}`,
-    }),
+    url:
+      place.mapsUrl ??
+      link('https://www.google.com/maps/search/', {
+        api: '1',
+        query: `${place.localName || place.name} ${place.lat.toFixed(5)},${place.lon.toFixed(5)}`,
+      }),
   });
   if (place.phone)
     links.push({
