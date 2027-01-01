@@ -33,7 +33,7 @@ const readLang = (value) => (LANGUAGES[value] ? value : 'en');
 
 /** Keep a computed answer at the edge. Failures are never kept. */
 async function remember(name, seconds, ctx, compute) {
-  const key = new Request(`https://cache.antist.ai/gev/earth/v5/${name}`);
+  const key = new Request(`https://cache.antist.ai/gev/earth/v6/${name}`);
   const hit = await caches.default.match(key);
   if (hit) return hit.json();
   const value = await compute();

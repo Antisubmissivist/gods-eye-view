@@ -46,20 +46,43 @@ const COMPASS = {
 };
 
 const OFFSET = /^(\d+) km ([NESW]{1,3}) of (.+)$/;
+/** "southeast of the Loyalty Islands" */
+const BESIDE = /^((?:north|south)?(?:east|west)?) of (?:the )?(.+)$/i;
+const LETTER = { north: 'N', south: 'S', east: 'E', west: 'W' };
+const SIDES = { north: /北/, south: /南/, east: /[东東]/, west: /西/ };
+
+/** True if the translation still has every compass side the original names. */
+export const keepsSides = (original, translated) =>
+  Object.entries(SIDES).every(
+    ([word, sign]) =>
+      !original.toLowerCase().includes(word) || sign.test(translated),
+  );
 const WORLD = { zh: 'Simplified Chinese', ja: 'Japanese' };
 
 /** "248 km ESE of Biak, Indonesia" as its name and a way to write it again. */
 export function splitPlace(place, lang) {
   const [, km, point, name] = OFFSET.exec(place) ?? [];
-  const direction = COMPASS[lang]?.[point];
-  if (!direction) return { name: place, write: (translated) => translated };
-  return {
-    name,
-    write: (translated) =>
-      lang === 'ja'
-        ? `${translated}の${direction} ${km} km`
-        : `${translated}${direction} ${km} 公里`,
-  };
+  const exact = COMPASS[lang]?.[point];
+  if (exact)
+    return {
+      name,
+      write: (translated) =>
+        lang === 'ja'
+          ? `${translated}の${exact} ${km} km`
+          : `${translated}${exact} ${km} 公里`,
+    };
+  const [, side, centre] = BESIDE.exec(place) ?? [];
+  const letters = side
+    ?.toLowerCase()
+    .replace(/north|south|east|west/g, (word) => LETTER[word]);
+  const rough = letters && COMPASS[lang]?.[letters];
+  if (rough)
+    return {
+      name: centre,
+      write: (translated) =>
+        lang === 'ja' ? `${translated}の${rough}` : `${translated}${rough}方向`,
+    };
+  return { name: place, write: (translated) => translated };
 }
 
 /** Names that cannot be translated stay as they are. */
@@ -89,7 +112,9 @@ export async function translatePlaces(places, lang, run, remember) {
         return list.map(String);
       },
     );
-    return parts.map(({ write }, i) => write(names[i]));
+    return parts.map(({ name, write }, i) =>
+      keepsSides(name, names[i]) ? write(names[i]) : places[i],
+    );
   } catch (error) {
     console.warn('[earth] place names:', error?.message || error);
     return places;

@@ -12,7 +12,11 @@ import {
   routeFits,
 } from '../gateway/src/earth/flights.js';
 import { fireBox } from '../gateway/src/earth/tools.js';
-import { splitPlace, translatePlaces } from '../gateway/src/earth/names.js';
+import {
+  keepsSides,
+  splitPlace,
+  translatePlaces,
+} from '../gateway/src/earth/names.js';
 import {
   claimsNoData,
   plainAnswer,
@@ -284,4 +288,16 @@ test('the key is sent, and a refusal is an error rather than an empty sky', asyn
   await assert.rejects(aircraftNear(tokyo, env, ctx), /429/);
   await assert.rejects(aircraftNear(tokyo, {}, ctx), /429/);
   assert.deepEqual(sent, ['k1', undefined]);
+});
+
+test('a translation that loses a direction is not shown', async () => {
+  const beside = splitPlace('southeast of the Loyalty Islands', 'zh');
+  assert.equal(beside.name, 'Loyalty Islands');
+  assert.equal(beside.write('洛亚尔蒂群岛'), '洛亚尔蒂群岛东南方向');
+  const coast = 'near the east coast of Honshu, Japan';
+  assert.equal(keepsSides(coast, '日本本州东海岸附近'), true);
+  assert.equal(keepsSides(coast, '日本本州海岸附近'), false);
+  const lossy = async () => ({ response: '["日本本州海岸附近"]' });
+  const keep = (names, compute) => compute(names);
+  assert.deepEqual(await translatePlaces([coast], 'zh', lossy, keep), [coast]);
 });
