@@ -86,10 +86,12 @@ const PHRASES = {
       `The links below open the exact times and live positions of ${f.buses.company}.`,
     layer: (f) => (f.shown ? 'It is on the globe now.' : 'It is hidden now.'),
     place: (f) => `This is ${f.name ?? 'the place you asked for'}.`,
+    street: (f) =>
+      `Landing on the street at ${f.name}. Drag to look around, press the arrows to walk.`,
     failed: 'That data source is not answering right now. Please try again.',
     partly: ' One of the lookups failed, so that part is not known.',
     scope:
-      'I can answer questions about aircraft, earthquakes and fires, find places to eat or stay, plan routes, look up trains and buses, or take you somewhere.',
+      'I can answer questions about aircraft, earthquakes and fires, find places to eat or stay, plan routes, look up trains and buses, or take you somewhere, down to the street.',
   },
   zh: {
     here: '这一带',
@@ -121,10 +123,11 @@ const PHRASES = {
       `准确的发车时间和实时位置，请看下面 ${f.buses.company} 的官方页面。`,
     layer: (f) => (f.shown ? '已经显示在地球上了。' : '已经隐藏了。'),
     place: (f) => `这里是${f.name ?? '你要找的地方'}。`,
+    street: (f) => `正在落到 ${f.name} 的街上。拖动看四周，按方向键往前走。`,
     failed: '这个数据来源现在没有回应，请稍后再试。',
     partly: '其中一项查询没有成功，所以那一部分暂时不能下结论。',
     scope:
-      '我能回答飞机、地震和火点的问题，也能找餐厅和酒店、规划路线、查电车和公交，或者带你去某个地方。',
+      '我能回答飞机、地震和火点的问题，也能找餐厅和酒店、规划路线、查电车和公交，或者带你去某个地方，走进街景。',
   },
   ja: {
     here: 'この付近',
@@ -156,11 +159,13 @@ const PHRASES = {
       `正確な時刻と現在位置は、下の${f.buses.company}公式ページで確認できます。`,
     layer: (f) => (f.shown ? '地球に表示しました。' : '非表示にしました。'),
     place: (f) => `${f.name ?? 'お探しの場所'}です。`,
+    street: (f) =>
+      `${f.name} の路上に降ります。ドラッグで見回し、矢印キーで歩けます。`,
     partly: 'なお、照会の一つが失敗したため、その部分は分かっていません。',
     failed:
       'このデータ元はいま応答していません。しばらくしてからお試しください。',
     scope:
-      '航空機、地震、火災のほか、飲食店やホテル探し、経路や電車・バスの案内、場所への移動ができます。',
+      '航空機、地震、火災のほか、飲食店やホテル探し、経路や電車・バスの案内、場所への移動、街歩きができます。',
   },
 };
 

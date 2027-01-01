@@ -20,6 +20,7 @@ import {
   planTransit,
   townBuses,
 } from './transit.js';
+import { streetNear } from './street.js';
 import zoneAt from '@photostructure/tz-lookup';
 
 const string = (description) => ({ type: 'string', description });
@@ -87,6 +88,16 @@ export const TOOLS = [
     'show_place',
     'Only move the map to a place. Use when the visitor asks to go somewhere and asks nothing about it.',
     { place: PLACE },
+    ['place'],
+  ),
+  tool(
+    'walk_street',
+    'Land on the street at a place, in first person, with Google Street View. Use when the visitor wants to walk or stroll somewhere, or to see a street, an entrance or a shop front from the ground.',
+    {
+      place: string(
+        'Place in English and with its city, e.g. "Shibuya Crossing, Tokyo". "me" is the visitor\'s own position, "here" is the middle of the map.',
+      ),
+    },
     ['place'],
   ),
 ];
@@ -458,6 +469,32 @@ async function showPlace(args, context) {
 
 const AS_NAMED = { cityKm: 1, maxKm: 4000 };
 
+async function walkStreet(args, context) {
+  const area = await resolveArea(args, context, AS_NAMED);
+  if (!area) throw new NotFound('Say where to walk.');
+  if (context.world !== 'google')
+    throw new NotFound('Street pictures cannot be shown on this globe now.');
+  if (!(await streetNear(area, context.env)))
+    throw new NotFound('There are no street pictures near this place.');
+  return {
+    facts: {
+      kind: 'street',
+      name: area.name ?? args.place,
+      note: 'The page is landing on the street there now. Say only that, and that the visitor can drag to look around and press the arrows to walk. The pictures were taken earlier, not live; the page shows when.',
+    },
+    source: 'google',
+    at: Date.now(),
+    map: {
+      layer: null,
+      lat: area.lat,
+      lon: area.lon,
+      radiusKm: 0.35,
+      focus: null,
+      street: true,
+    },
+  };
+}
+
 /** Everything found in one view, each place with where to read on or book. */
 function placesMap(area, places, category, stay, radiusM = 0) {
   const farthest = places.length
@@ -706,6 +743,7 @@ const RUN = {
   find_earthquakes: findEarthquakes,
   find_fires: findFires,
   show_place: showPlace,
+  walk_street: walkStreet,
 };
 
 /** Run one tool. A failure becomes a fact the model must report, not a crash. */

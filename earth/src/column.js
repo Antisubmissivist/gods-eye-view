@@ -177,7 +177,10 @@ export function createColumn({ root, lang, act }) {
       outside(url, of ? t.links[kind](of) : t.links[kind]),
     );
     if (spot)
-      items.push(button(t.goThere, () => act.routeTo(name, spot), 'inline'));
+      items.push(
+        button(t.walk, () => act.walk(spot), 'inline'),
+        button(t.goThere, () => act.routeTo(name, spot), 'inline'),
+      );
     return items.some(Boolean) && el('div', { class: 'links' }, ...items);
   };
 
@@ -273,6 +276,18 @@ export function createColumn({ root, lang, act }) {
           extra: linkRow(map.items[index].links, place.name, map.items[index]),
         }),
       );
+    if (facts.kind === 'street' || (facts.kind === 'place' && map.radiusKm < 5))
+      return [
+        row({
+          figure: '',
+          title: facts.name,
+          extra: el(
+            'div',
+            { class: 'links' },
+            button(t.walk, () => act.walk(map), 'inline'),
+          ),
+        }),
+      ];
     if (facts.kind === 'buses')
       return [
         row({

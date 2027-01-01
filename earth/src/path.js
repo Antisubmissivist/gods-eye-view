@@ -9,6 +9,20 @@
 const EARTH = 6_371_000;
 const RHO = 1.25;
 
+/** Distance to the spot when standing in the street, and where that begins. */
+export const LANDED = 3;
+const SWING = 45;
+
+/**
+ * How much a flight belongs to the street: 0 from 45 m up, 1 on the ground.
+ * In between, the camera turns from looking down to looking ahead.
+ */
+export function nearGround(range) {
+  const t = Math.log(range / LANDED) / Math.log(SWING / LANDED);
+  const up = Math.min(1, Math.max(0, t));
+  return 1 - up * up * (3 - 2 * up);
+}
+
 const toVector = ({ lat, lon }) => [
   Math.cos(lat) * Math.cos(lon),
   Math.cos(lat) * Math.sin(lon),

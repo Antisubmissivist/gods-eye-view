@@ -6,7 +6,7 @@
  * star boxes and overlays that are not on screen.
  */
 import * as Cesium from 'cesium';
-import { createRig } from './rig.js';
+import { AIR_ANGLE, createRig } from './rig.js';
 import { createWorld } from './world.js';
 
 /**
@@ -33,9 +33,9 @@ const still = matchMedia('(prefers-reduced-motion: reduce)');
 const { toDegrees, toRadians, clamp } = Cesium.Math;
 
 /** Your own side of the Earth, guessed from the clock; no lookup needed. */
-function homeView(canvas, camera) {
+function homeView(canvas) {
   const { clientWidth: width, clientHeight: height } = canvas;
-  const focal = Math.max(width, height) / 2 / Math.tan(camera.frustum.fov / 2);
+  const focal = Math.max(width, height) / 2 / Math.tan(AIR_ANGLE / 2);
   const radius = (Math.min(width, height) * FILL) / 2;
   return {
     lat: 18,
@@ -82,7 +82,7 @@ export async function createGlobe({ container, creditContainer, onMove }) {
   controller.minimumZoomDistance = 80;
   controller.maximumZoomDistance = 40_000_000;
   camera.percentageChanged = 0.05;
-  const start = homeView(canvas, camera);
+  const start = homeView(canvas);
   camera.setView({
     destination: Cesium.Cartesian3.fromDegrees(
       start.lon,
@@ -117,7 +117,7 @@ export async function createGlobe({ container, creditContainer, onMove }) {
     /** Show an area from above, or a spot from a low, tilted camera. */
     goTo({ lat, lon, radiusKm, close, tilt }) {
       const range = Math.min(
-        (radiusKm * 1000 * 1.15) / Math.sin(camera.frustum.fov / 2),
+        (radiusKm * 1000 * 1.15) / Math.sin(AIR_ANGLE / 2),
         20_000_000,
       );
       return rig.flyTo(
@@ -126,10 +126,15 @@ export async function createGlobe({ container, creditContainer, onMove }) {
           : { lat, lon, range, pitch: tilt ? -48 : -90 },
       );
     },
-    home: () => rig.flyTo(homeView(canvas, camera), { seconds: 3 }),
+    home: () => rig.flyTo(homeView(canvas), { seconds: 3 }),
     center() {
       const { lat, lon } = rig.looking();
       return { lat: toDegrees(lat), lon: toDegrees(lon) };
+    },
+    /** Where the middle of the screen really touches the ground. */
+    aimed() {
+      const spot = rig.aimed() ?? rig.looking();
+      return { lat: toDegrees(spot.lat), lon: toDegrees(spot.lon) };
     },
     zoom(factor) {
       const now = rig.looking();

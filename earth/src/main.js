@@ -4,6 +4,7 @@
  */
 import { createColumn } from './column.js';
 import { askEarth } from './ask.js';
+import { createStreet } from './street.js';
 import { asReports } from './reports.js';
 import { TEXT, chooseLanguage, saveLanguage, speechLocale } from './strings.js';
 
@@ -14,6 +15,8 @@ const NEAR_KM = 100;
 /** `?demo=tsunami` shows the waves without a real alert, marked as a demo. */
 const demo = new URLSearchParams(location.search).get('demo');
 const FLIGHTS_BELOW = 1_500_000;
+/** From higher up, the middle of the view is no particular street. */
+const WALK_BELOW = 30_000;
 // The feed allows few requests a day; aircraft glide on between updates.
 const FLIGHT_SECONDS = 60;
 
@@ -44,6 +47,7 @@ let globe = null;
 let markers = null;
 let actors = null;
 let sights = null;
+let street = null;
 let world = null;
 let pinned = null;
 let me = null;
@@ -174,6 +178,49 @@ function quakeNear(point) {
   return close && close.km < reach ? close.quake : null;
 }
 
+/* ---- down on the street ---- */
+
+const howToWalk = matchMedia('(pointer: coarse)').matches
+  ? t.walkTouch
+  : t.walkHelp;
+
+/** Land at a spot, or in the middle of the view if none is given. */
+async function walk(spot) {
+  if (!street) return notice(t.streetFailed);
+  if (street.at && !spot) return;
+  if (!spot && globe.rig.looking().range > WALK_BELOW)
+    return notice(t.walkCloser);
+  notice(t.walkLooking, 0);
+  try {
+    const landing = street.walk(spot ?? globe.aimed(), {
+      face: Boolean(spot),
+    });
+    pinTo(null);
+    const landed = await landing;
+    if (landed || !street.at) notice(landed ? howToWalk : '', 8);
+  } catch (error) {
+    console.warn('[earth] street:', error?.message || error);
+    notice(
+      { limit: t.streetLimit, none: t.streetNone }[error.code] ??
+        t.streetFailed,
+      8,
+    );
+  }
+}
+
+function onStreet({ walking, picture }) {
+  $('leave').textContent = walking ? t.leaveStreet : t.leave;
+  $('leave').hidden = $('where').hidden = !walking;
+  if (!walking) return;
+  const name = Object.assign(document.createElement('strong'), {
+    textContent: picture.place ?? '',
+  });
+  $('where').replaceChildren(
+    ...(picture.place ? [name] : []),
+    picture.date ? t.streetDate(picture.date) : t.streetOld,
+  );
+}
+
 /* ---- what the column can do to the globe ---- */
 
 function goTo(target, { id, label, radiusKm = 400, close } = {}) {
@@ -247,6 +294,7 @@ const column = createColumn({
     quake: visitQuake,
     launch: watchLaunch,
     routeTo,
+    walk,
     back() {
       pinTo(null);
       focusQuake = null;
@@ -269,6 +317,7 @@ function showWorld() {
 function showFound({ facts, map }) {
   if (!map || !markers) return;
   if (map.switch) return setLayer(map.switch.layer, map.switch.on);
+  if (map.street) return void walk({ lat: map.lat, lon: map.lon });
   const label = column.labelFor(facts, 0);
   if (facts.kind === 'earthquakes' && map.focus) {
     const [first] = facts.earthquakes;
@@ -430,7 +479,12 @@ if (Speech) {
 
 $('layers').onclick = () => column.showLayers();
 $('me').onclick = () => void goToMe();
+$('walk').onclick = () => void walk();
+addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') street?.leave();
+});
 $('leave').onclick = () => {
+  if (street?.at) return street.leave();
   globe?.rig.release();
   actors?.rocket.end();
 };
@@ -508,11 +562,21 @@ async function startGlobe() {
   });
   markers = createMarkers(globe);
   actors = createActors(globe);
+  // Google's street pictures may be shown only beside Google's own globe.
+  if (globe.world.kind === 'google')
+    street = createStreet({
+      rig: globe.rig,
+      box: $('street'),
+      lang,
+      onChange: onStreet,
+    });
+  else $('walk').hidden = true;
   const { createSights } = await import('./sights.js');
   sights = createSights({ globe, actors, lang, onStatus: setStatus });
   globe.scene.postRender.addEventListener(() => {
     placePin();
-    const riding = globe.rig.chasing || Boolean(actors.rocket.flying);
+    const riding =
+      globe.rig.chasing || Boolean(actors.rocket.flying || street?.at);
     if ($('leave').hidden === riding) $('leave').hidden = !riding;
   });
   globe.scene.camera.moveEnd.addEventListener(keepFlights);
@@ -554,7 +618,7 @@ async function startGlobe() {
     );
   document.body.dataset.globe = 'ready';
   // For the browser tests only.
-  window.__earth = Object.assign(globe, { actors, markers, sights });
+  window.__earth = Object.assign(globe, { actors, markers, sights, street });
 }
 
 // Let the words reach the screen before the heavy script starts.

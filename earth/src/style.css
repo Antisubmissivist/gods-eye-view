@@ -478,6 +478,44 @@ footer {
   display: none;
 }
 
+.street {
+  position: absolute;
+  inset: 0;
+  /* Google's viewer uses very high layers; keep them inside. */
+  isolation: isolate;
+  opacity: 0;
+  pointer-events: none;
+}
+.street[data-on] {
+  pointer-events: auto;
+}
+/* The pictures fill the map; a frame around them tells nobody anything. */
+.street [class*='focusOutline'] {
+  display: none;
+}
+/* On the street only its own picture, its credits and the way out are left. */
+.street[data-front] ~ :is(.pin, .layers, .controls, .credits),
+:has(> .street[data-front]) > .pin {
+  display: none;
+}
+.where {
+  position: absolute;
+  left: 16px;
+  bottom: 34px;
+  max-width: calc(100% - 32px);
+  padding: 9px 14px;
+  font-size: 14px;
+  color: var(--ink-2);
+  background: rgb(5 7 10 / 0.72);
+  border-radius: 10px;
+  pointer-events: none;
+}
+.where strong {
+  display: block;
+  font-weight: 600;
+  color: var(--ink);
+}
+
 .pin {
   position: absolute;
   top: 0;

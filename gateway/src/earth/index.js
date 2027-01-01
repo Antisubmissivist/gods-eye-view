@@ -5,6 +5,7 @@
  *   GET  /api/earth/flights?lat=&lon=   aircraft around a point
  *   GET  /api/earth/military | launches | ships?south=&west=&north=&east=
  *   GET  /api/earth/here          the visitor's rough position, never stored
+ *   GET  /api/earth/street        the key for one opening of street pictures
  *   POST /api/earth/ask           a question; answers as newline-separated JSON
  */
 import { takeAiCall, takeBackupCall } from '../ai-budget.js';
@@ -18,6 +19,7 @@ import {
   tsunamiAlerts,
 } from './feeds.js';
 import { translatePlaces } from './names.js';
+import { streetKey } from './street.js';
 import { TOOLS, runTool } from './tools.js';
 import { calendar } from './transit.js';
 import {
@@ -32,6 +34,7 @@ const MODEL = 'glm-5.3-flash';
 const BACKUP_MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
 const ROUNDS = 4;
 const ASKS_PER_MINUTE = 8;
+const WALKS_PER_MINUTE = 4;
 const FIRES_SECONDS = 1800;
 const QUAKES_SECONDS = 300;
 const LANGUAGES = { en: 'English', zh: 'Simplified Chinese', ja: 'Japanese' };
@@ -202,6 +205,15 @@ function handleHere(request) {
   );
 }
 
+async function handleStreet(request, env) {
+  if (!checkRateLimit('earth-street', clientIp(request), WALKS_PER_MINUTE))
+    return Response.json({ error: 'slow' }, { status: 429, headers: noStore });
+  const key = await streetKey(env);
+  return key
+    ? Response.json({ key }, { headers: noStore })
+    : Response.json({ error: 'limit' }, { status: 429, headers: noStore });
+}
+
 function instructions(lang, view, me, clock) {
   return [
     'You answer questions on a live globe of the Earth.',
@@ -215,7 +227,7 @@ function instructions(lang, view, me, clock) {
     'You can also find places to eat, stay or shop, plan routes, and switch layers on the globe. You cannot book or pay: say that the links under the answer open the booking page, and never claim that something was booked or has a free table or room. Say how good or expensive a place is only with the rating and price in the result; if it has none, say that is not known.',
     'Only open_now tells whether a place is open at this moment; if it is missing, say that is not known. On the dates in special_hours those replace the usual hours. Do not state the current time.',
     'For trains, name the line or train exactly as written, never translated, and when it departs and arrives, for the first journey in the result. If "asked_for" is not the time the visitor named, look again with the right one. Times of trains are planned times. If "buses" says that bus times are not known here, say where the page links to them.',
-    'Call a tool whenever the question is about aircraft, earthquakes, fires, places, routes, trains, buses, layers, or going somewhere. Call several if the question has several parts. If one part depends on another result, wait for that result first.',
+    'Call a tool whenever the question is about aircraft, earthquakes, fires, places, routes, trains, buses, layers, going somewhere, or walking a street. Call several if the question has several parts. If one part depends on another result, wait for that result first.',
     `Then answer in ${LANGUAGES[lang]}, in at most three short sentences that answer exactly what was asked, starting with the answer itself.`,
     'A lookup lists only the first few results. Never conclude that something did not happen because it is missing from that list; look again with the place set.',
     'Use only numbers that appear in the tool results, exactly as given. Do not convert units, add up or estimate. Write numbers as digits.',
@@ -225,7 +237,7 @@ function instructions(lang, view, me, clock) {
     'Leave out coordinates unless asked. If the first results tie, say so.',
     'Put place names in the language of the answer when they have a common name in it.',
     'If a route is "unknown", say the route is not published. If a result covers only the middle of a country or may include neighbouring countries, say so. If a lookup found none, say that none were recorded; that is an answer, not missing data. If a tool returns an error, say that part is not known; never turn an error into "there are none".',
-    'If the question is about anything else, say in one sentence that you can answer about aircraft, earthquakes and fires, find places to eat or stay, plan routes, look up trains and buses, or take the visitor somewhere.',
+    'If the question is about anything else, say in one sentence that you can answer about aircraft, earthquakes and fires, find places to eat or stay, plan routes, look up trains and buses, or take the visitor somewhere, down to the street.',
     'Plain text only: no Markdown, lists or emoji.',
   ].join('\n');
 }
@@ -560,6 +572,7 @@ export async function handleEarth(request, env, ctx, internal) {
   const feed = /^\/api\/earth\/(military|launches|ships)$/.exec(url.pathname);
   if (feed) return handleFeed(feed[1], url, env, ctx);
   if (url.pathname === '/api/earth/here') return handleHere(request);
+  if (url.pathname === '/api/earth/street') return handleStreet(request, env);
   if (url.pathname === '/api/earth/ask')
     return handleAsk(request, env, ctx, internal);
   return Response.json({ error: 'unknown' }, { status: 404, headers: noStore });

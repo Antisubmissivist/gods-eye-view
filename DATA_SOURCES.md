@@ -201,5 +201,7 @@ The required Google Maps / Cesium credit renders on the on-globe credit line (`#
 | --- | --- | --- |
 | **[Transitous](https://transitous.org/sources/)** (`api.transitous.org`) | Train and bus timetables, above all for Japan | [Usage policy](https://transitous.org/api/): open source, non-commercial, identified by User-Agent, sources linked. At most 600 requests a day here. Planned times, no delays |
 | **Google Maps Embed API** | Google's own map of a train or bus journey, shown as Google serves it | Free without a limit. The key only works for this API and on antist.ai |
+| **Google Maps JavaScript API**, Street View | Walking a street in first person, in Google's own viewer | Opening the viewer is counted, walking on inside it is not. At most 120 openings a day here and 130 at Google, inside the free share of 5,000 a month. Shown only beside Google's globe |
+| **Street View metadata** | Whether street pictures exist near a place | Free without a limit. The paid pictures of the same service are set to 0 a day |
 | **Google Maps Experience Agent Tools** | Rated places, and driving times with traffic | At most 75 searches and 65 routes a day here, inside the free share. Shown on Google's globe only and never stored |
 | **Entetsu Bus** (遠鉄バス), Hamamatsu | Links to its official timetable and live bus pages | Links only. Its terms forbid reading the pages by program, so no time from them is shown |

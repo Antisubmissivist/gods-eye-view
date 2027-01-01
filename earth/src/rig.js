@@ -7,13 +7,21 @@
  * down while the pieces in front of it are still coarse.
  */
 import * as Cesium from 'cesium';
-import { createPath } from './path.js';
+import { LANDED, createPath, nearGround } from './path.js';
 
 const { Cartesian3, Cartographic, Matrix3, Matrix4, Quaternion } = Cesium;
 const LOOK_AHEAD_SECONDS = 1.3;
 /** Above this height a right drag slides the planet; below, the ground. */
 const PLANET_HEIGHT = 3_000_000;
-const clamp = Cesium.Math.clamp;
+/** How wide the camera sees along the longer side of the screen. */
+export const AIR_ANGLE = Cesium.Math.toRadians(60);
+/** No land lies this low; the shore of the Dead Sea is at about -410 m. */
+const SEABED = -500;
+/** Height of the lens in street pictures. */
+const EYE = 2.5;
+/** A flight to or from the street looks down this steeply until it is low. */
+const DIVE = Cesium.Math.toRadians(-62);
+const { clamp, lerp } = Cesium.Math;
 const smooth = (x) => {
   const t = clamp(x, 0, 1);
   return t * t * (3 - 2 * t);
@@ -76,6 +84,10 @@ export function createRig({ widget, world, still }) {
   let wheel = 0;
   let wheelAt = { x: 0, y: 0 };
   let last = performance.now();
+  /** The view while the street pictures cover the globe, at least in part. */
+  let street = null;
+  let streetAngle = Cesium.Math.toRadians(90);
+  let onStreet = () => {};
 
   /**
    * 1 when what is in front of the camera is sharp, falling towards 0.15 while
@@ -134,13 +146,15 @@ export function createRig({ widget, world, still }) {
     tileset.enableCollision = true;
     const height = tileset.getHeight(new Cartographic(lon, lat), scene);
     tileset.enableCollision = false;
-    return Number.isFinite(height) ? height : undefined;
+    if (!Number.isFinite(height)) return undefined;
+    // In the sea Google shows the bottom, kilometres down. Stay above water.
+    return height < SEABED ? 0 : height;
   }
 
   /** Ground height in the middle of the view, asked for only after moving. */
   let known = { lat: 9, lon: 9, range: 1, height: 0 };
   function ground() {
-    if (flight || chase || wheel) return known.height;
+    if (flight || chase || wheel || street) return known.height;
     const now = looking();
     const moved = Math.hypot(now.lat - known.lat, now.lon - known.lon) * 6.4e6;
     if (now.range > 60_000) return 0;
@@ -152,8 +166,22 @@ export function createRig({ widget, world, still }) {
     return known.height;
   }
 
+  /** The ground in the middle of the screen; hills move it from the sea level. */
+  function aimed() {
+    const { tileset } = world;
+    if (!tileset?.pick) return null;
+    const middle = { x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 };
+    tileset.enableCollision = true;
+    const hit = tileset.pick(camera.getPickRay(middle), scene);
+    tileset.enableCollision = false;
+    if (!hit) return null;
+    const { latitude: lat, longitude: lon } = Cartographic.fromCartesian(hit);
+    return { lat, lon };
+  }
+
   /** The point in the middle of the screen, or the one right below. */
   function looking() {
+    if (street) return street;
     const middle = { x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 };
     const hit = camera.pickEllipsoid(middle);
     const at = hit
@@ -177,22 +205,65 @@ export function createRig({ widget, world, still }) {
     const turn = smooth(done);
     // Stay above the target for most of the way, then lean into the view.
     const lean = smooth((done - 0.5) / 0.5);
-    return poseFor({
+    const { from, to } = f;
+    const low = from.street || to.street ? nearGround(at.range) : 0;
+    const first = from.street ? DIVE : from.pitch;
+    const second = to.street ? DIVE : to.pitch;
+    const ahead = !to.street
+      ? from.pitch
+      : !from.street
+        ? to.pitch
+        : lerp(from.pitch, to.pitch, turn);
+    const view = {
       ...at,
-      ground: at.height,
-      heading: f.from.heading + f.headingTurn * turn,
-      pitch:
-        f.from.pitch < -1.2
-          ? Cesium.Math.lerp(f.from.pitch, f.to.pitch, lean)
-          : Cesium.Math.lerp(f.from.pitch, f.to.pitch, turn),
-    });
+      heading: from.heading + f.headingTurn * turn,
+      pitch: lerp(lerp(first, second, first < -1.2 ? lean : turn), ahead, low),
+    };
+    return {
+      ...poseFor({ ...view, ground: view.height }),
+      low,
+      street: low > 0 ? { ...view, street: true } : null,
+    };
   }
 
-  function place(pose) {
+  function place(pose, { quiet = false } = {}) {
+    const low = pose.low ?? 0;
+    const was = street;
+    street = pose.street ?? null;
+    camera.frustum.fov = lerp(AIR_ANGLE, streetAngle, low);
     camera.setView({
       destination: pose.position,
       orientation: { direction: pose.direction, up: pose.up },
     });
+    if (!quiet && (street || was))
+      onStreet({
+        low,
+        heading: Cesium.Math.toDegrees(camera.heading),
+        pitch: Cesium.Math.toDegrees(camera.pitch),
+        angle: camera.frustum.fov,
+      });
+  }
+
+  /** Keep the hidden globe where the visitor has walked to, for the way up. */
+  function stand({ lat, lon, heading, pitch, angle }, { walked } = {}) {
+    if (flight || !street) return;
+    const spot = {
+      lat: Cesium.Math.toRadians(lat),
+      lon: Cesium.Math.toRadians(lon),
+    };
+    const ground = walked ? groundAt(spot.lat, spot.lon) : undefined;
+    const view = {
+      ...spot,
+      height: ground === undefined ? street.height : ground + EYE,
+      range: LANDED,
+      heading: Cesium.Math.toRadians(heading),
+      pitch: Cesium.Math.toRadians(pitch),
+      street: true,
+    };
+    streetAngle = angle;
+    const pose = poseFor({ ...view, ground: view.height });
+    place({ ...pose, low: 1, street: view }, { quiet: true });
+    if (walked) scene.requestRender();
   }
 
   /**
@@ -207,11 +278,12 @@ export function createRig({ widget, world, still }) {
     const to = {
       lat: Cesium.Math.toRadians(target.lat),
       lon: Cesium.Math.toRadians(target.lon),
-      range: target.range,
+      range: target.street ? LANDED : target.range,
       heading: Cesium.Math.toRadians(target.heading ?? 0),
       pitch: Cesium.Math.toRadians(target.pitch ?? -90),
+      street: target.street,
     };
-    to.height = target.height ?? groundAt(to.lat, to.lon) ?? 0;
+    to.height = target.height ?? aimHeight(to) ?? 0;
     const path = createPath(from, to);
     const f = {
       path,
@@ -222,7 +294,9 @@ export function createRig({ widget, world, still }) {
       headingTurn: Cesium.Math.negativePiToPi(to.heading - from.heading),
       s: 0,
       v: 0,
-      cruise: path.length / (seconds ?? clamp(path.length * 1.35, 1.3, 10)),
+      cruise:
+        path.length /
+        (seconds ?? clamp(path.length * (to.street ? 1 : 1.35), 1.3, 10)),
     };
     if (still()) {
       place(poseAt(f, path.length));
@@ -255,6 +329,12 @@ export function createRig({ widget, world, still }) {
     });
   }
 
+  /** The ground at the end of a flight, or the eye of someone standing there. */
+  function aimHeight({ lat, lon, street: standing }) {
+    const height = groundAt(lat, lon);
+    return standing && height !== undefined ? height + EYE : height;
+  }
+
   /** Bend the rest of the flight to where the target is now. */
   function aimAt(f, { lat, lon, height, heading }) {
     Object.assign(f.to, { lat, lon, height });
@@ -271,8 +351,9 @@ export function createRig({ widget, world, still }) {
     const now = f.live?.();
     if (now) aimAt(f, now);
     const left = f.path.length - f.s;
+    // Close to the street its pictures take over, so nothing waits for pieces.
     const wanted = Math.min(
-      f.cruise * sharpness(),
+      f.cruise * (street ? 1 : sharpness()),
       left * 2.6 + f.path.length * 0.004,
     );
     f.v += (wanted - f.v) * (1 - Math.exp(-dt * 4));
@@ -284,7 +365,7 @@ export function createRig({ widget, world, still }) {
     if (!f.live && range < 40_000) {
       if (mark !== f.mark) {
         f.mark = mark;
-        f.groundAim = groundAt(f.to.lat, f.to.lon) ?? f.groundAim;
+        f.groundAim = aimHeight(f.to) ?? f.groundAim;
       }
       const height =
         f.to.height + (f.groundAim - f.to.height) * (1 - Math.exp(-dt * 3));
@@ -322,7 +403,7 @@ export function createRig({ widget, world, still }) {
           ),
         ),
       );
-    if (f.path.length - f.s < 1e-4) f.end(true);
+    if (f.path.length - f.s < (f.to.street ? 0.04 : 1e-4)) f.end(true);
   }
 
   /**
@@ -577,6 +658,11 @@ export function createRig({ widget, world, still }) {
   return {
     flyTo,
     follow,
+    stand,
+    /** Hear how much of the view belongs to the street, for every picture. */
+    watchStreet(listener) {
+      onStreet = listener;
+    },
     before(move) {
       movers.add(move);
       return () => movers.delete(move);
@@ -595,6 +681,7 @@ export function createRig({ widget, world, still }) {
       chase = null;
     },
     looking,
+    aimed,
     sharpness,
     get moving() {
       return Boolean(flight || wheel);
