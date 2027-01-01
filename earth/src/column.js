@@ -208,7 +208,7 @@ export function createColumn({ root, lang, act }) {
       title: t.journeySum(journey),
       detail: journey.rides.map(t.rideRow).join('\n'),
     });
-  const busNote = (buses) => buses && t.busNote(buses.company);
+  const busNote = (buses) => buses && t.busNote(buses);
 
   /** Rows for one lookup; each leads back to its place on the globe. */
   function factRows({ facts, map }) {
@@ -276,7 +276,7 @@ export function createColumn({ root, lang, act }) {
       return [
         row({
           figure: '',
-          title: facts.buses.company,
+          title: facts.place,
           detail: busNote(facts.buses),
           extra: linkRow(map.links),
         }),
@@ -286,7 +286,13 @@ export function createColumn({ root, lang, act }) {
         ...(facts.journeys ?? []).map(journeyRow),
         row({
           figure: '',
-          title: `${t.modes[facts.mode]} · ${placeWord(facts.from)} → ${placeWord(facts.to)}`,
+          title: [
+            t.modes[facts.mode],
+            facts.date,
+            `${placeWord(facts.from)} → ${placeWord(facts.to)}`,
+          ]
+            .filter(Boolean)
+            .join(' · '),
           detail: facts.minutes_now
             ? t.routeNow(facts.distance_km, facts.minutes_now, facts.mode)
             : facts.distance_km

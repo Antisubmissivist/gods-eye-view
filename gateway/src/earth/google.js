@@ -125,6 +125,18 @@ export async function googlePlaces(text, area, radiusM, context) {
     : null;
 }
 
+/** One place by its name, for names the open map does not know. */
+export async function googlePlace(text, context) {
+  const found = await ask(
+    'searchText',
+    SEARCHES_PER_DAY,
+    { textQuery: text, languageCode: LANGUAGE[context.lang], pageSize: 1 },
+    context,
+  );
+  const [place] = found ? readPlaces(found) : [];
+  return place ? { name: place.name, lat: place.lat, lon: place.lon } : null;
+}
+
 /** Google's packed line as [lon, lat] pairs, thinned for long journeys. */
 export function readLine(packed, scale = 1e5, most = LINE_POINTS) {
   const points = [];

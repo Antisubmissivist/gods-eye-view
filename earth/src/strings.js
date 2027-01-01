@@ -73,11 +73,11 @@ export const TEXT = {
       busStop: (stop) => `Platforms and timetables at ${stop}`,
     },
     journeySum: (j) =>
-      `Arrives ${j.arrive}, ${duration(j.minutes, 'en')}, ${j.changes ? `${j.changes} change${j.changes > 1 ? 's' : ''}` : 'direct'}${j.walk_minutes ? `, ${j.walk_minutes} min on foot` : ''}`,
+      `Arrives ${j.arrive}, ${duration(j.minutes, 'en')}, ${j.changes ? `${j.changes} change${j.changes > 1 ? 's' : ''}` : 'direct'}${j.total_walk_minutes ? `, ${j.total_walk_minutes} min on foot` : ''}`,
     rideRow: (r) =>
       `${r.line}${r.towards ? ` to ${r.towards}` : ''}\n${r.departs} ${r.from} → ${r.arrives} ${r.to}`,
-    busNote: (company) =>
-      `${company} publishes its times only on its own page. Go by that page; Google's times may differ.`,
+    busNote: ({ company, sign }) =>
+      `${company} (${sign}) publishes its times only on its own page. Go by that page; Google's times may differ.`,
     noTrain: 'The open timetables have no connection for this journey.',
     googleMap: 'Trains and buses on Google Maps',
     googleMapShow: 'Show trains and buses on Google Maps',
@@ -163,7 +163,7 @@ export const TEXT = {
     home: 'Whole Earth',
     closer: 'Closer',
     farther: 'Farther',
-    engine: 'Open-source engine',
+    engine: 'Source code',
   },
   zh: {
     myPlace: '我的位置',
@@ -231,11 +231,11 @@ export const TEXT = {
       busStop: (stop) => `${stop}的站台和时刻表`,
     },
     journeySum: (j) =>
-      `${j.arrive} 到，${duration(j.minutes, 'zh')}，${j.changes ? `换乘 ${j.changes} 次` : '不用换乘'}${j.walk_minutes ? `，步行 ${j.walk_minutes} 分钟` : ''}`,
+      `${j.arrive} 到，${duration(j.minutes, 'zh')}，${j.changes ? `换乘 ${j.changes} 次` : '不用换乘'}${j.total_walk_minutes ? `，步行 ${j.total_walk_minutes} 分钟` : ''}`,
     rideRow: (r) =>
       `${r.line}${r.towards ? `，开往 ${r.towards}` : ''}\n${r.departs} ${r.from} → ${r.arrives} ${r.to}`,
-    busNote: (company) =>
-      `${company}只在自己的官方页面公布时刻，发车时间以那里为准，Google 的时间可能有出入。`,
+    busNote: ({ company, sign }) =>
+      `${company}（${sign}）只在自己的官方页面公布时刻，发车时间以那里为准，Google 的时间可能有出入。`,
     noTrain: '公开的时刻表里没有这段行程。',
     googleMap: 'Google 地图上的电车和公交',
     googleMapShow: '在 Google 地图上看电车和公交',
@@ -310,7 +310,7 @@ export const TEXT = {
     home: '看整个地球',
     closer: '靠近',
     farther: '拉远',
-    engine: '开源引擎',
+    engine: '源代码',
   },
   ja: {
     myPlace: '現在地',
@@ -380,11 +380,11 @@ export const TEXT = {
       busStop: (stop) => `${stop}の乗り場と時刻表`,
     },
     journeySum: (j) =>
-      `${j.arrive} 着、${duration(j.minutes, 'ja')}、${j.changes ? `乗換 ${j.changes} 回` : '乗換なし'}${j.walk_minutes ? `、徒歩 ${j.walk_minutes} 分` : ''}`,
+      `${j.arrive} 着、${duration(j.minutes, 'ja')}、${j.changes ? `乗換 ${j.changes} 回` : '乗換なし'}${j.total_walk_minutes ? `、徒歩 ${j.total_walk_minutes} 分` : ''}`,
     rideRow: (r) =>
       `${r.line}${r.towards ? ` ${r.towards}行` : ''}\n${r.departs} ${r.from} → ${r.arrives} ${r.to}`,
-    busNote: (company) =>
-      `${company}の時刻は公式ページだけで公開されています。発車時刻は公式ページでご確認ください。Google の時刻は異なる場合があります。`,
+    busNote: ({ company, sign }) =>
+      `${sign}の時刻は公式ページだけで公開されています。発車時刻は公式ページでご確認ください。Google の時刻は異なる場合があります。`,
     noTrain: '公開されている時刻表に、この経路は見つかりませんでした。',
     googleMap: 'Google マップの電車・バス',
     googleMapShow: 'Google マップで電車・バスを見る',
@@ -462,7 +462,7 @@ export const TEXT = {
     home: '地球全体',
     closer: '近づく',
     farther: '離れる',
-    engine: 'オープンソースのエンジン',
+    engine: 'ソースコード',
   },
 };
 

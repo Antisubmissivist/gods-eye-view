@@ -20,15 +20,25 @@ const LINE_POINTS = 2000;
 /** A "train journey" with a longer walk than this only hides a missing bus. */
 const WALK_MINUTES = 20;
 
+/** One more change is worth arriving this much later. */
+const CHANGE_MS = 5 * 60_000;
+/** "The 9:00 from Tokyo Station" includes the 9:03, whatever the walk inside. */
+const INSIDE_MS = 7 * 60_000;
 /** From this near the main station nobody needs a bus. */
 const HUB_KM = 1.2;
 
 const ENTETSU = 'https://transfer-cloud.navitime.biz/entetsu';
 const COMPANIES = [
   {
-    name: '遠鉄バス',
+    name: { en: 'Entetsu Bus', zh: '远铁巴士', ja: '遠鉄バス' },
+    sign: '遠鉄バス',
     area: { south: 34.6, north: 35.12, west: 137.49, east: 137.95 },
-    hub: { name: '浜松駅', lat: 34.70377, lon: 137.73465 },
+    hub: {
+      name: '浜松駅',
+      address: '浜松駅, 静岡県浜松市',
+      lat: 34.70377,
+      lon: 137.73465,
+    },
     links: [
       { kind: 'busSearch', url: `${ENTETSU}?feature=transfer` },
       { kind: 'busLive', url: `${ENTETSU}?feature=busApproaching` },
@@ -77,6 +87,7 @@ const BEFORE_LATIN = new RegExp(
 /** "新宿 Shinjuku" is two names in one; keep the one the visitor reads. */
 export const oneName = (text, lang) =>
   String(text || '')
+    .normalize('NFKC')
     .replace(lang === 'en' ? BEFORE_LATIN : AFTER_JAPANESE, '')
     .trim();
 
@@ -107,7 +118,7 @@ export function readJourney({ startTime, endTime, legs }, zone, lang) {
     minutes,
     duration: `${minutes < 60 ? '' : `${Math.floor(minutes / 60)} h `}${minutes % 60} min`,
     changes: rides.length - 1,
-    walk_minutes: legs
+    total_walk_minutes: legs
       .filter((leg) => leg.mode === 'WALK')
       .reduce((sum, leg) => sum + between(leg.startTime, leg.endTime), 0),
     rides: rides.map((leg) => ({
@@ -131,16 +142,20 @@ const readLegs = (legs) =>
     ),
   );
 
+const span = ({ startTime, endTime }) =>
+  Date.parse(endTime) - Date.parse(startTime);
+
 async function askTimetable(from, to, { moment, arriveBy }, { env }) {
   if (!(await takeCall(env, 'transitous', JOURNEYS_PER_DAY)))
     throw new Error('transitous: no call left today');
   const point = ({ lat, lon }) => `${lat.toFixed(5)},${lon.toFixed(5)}`;
+  const early = moment && !arriveBy ? INSIDE_MS : 0;
   const response = await fetch(
     `https://api.transitous.org/api/v5/plan?${new URLSearchParams({
       fromPlace: point(from),
       toPlace: point(to),
-      numItineraries: '4',
-      ...(moment ? { time: new Date(moment).toISOString() } : {}),
+      numItineraries: '5',
+      ...(moment ? { time: new Date(moment - early).toISOString() } : {}),
       ...(moment && arriveBy ? { arriveBy: 'true' } : {}),
     })}`,
     {
@@ -152,18 +167,40 @@ async function askTimetable(from, to, { moment, arriveBy }, { env }) {
   );
   if (!response.ok) throw new Error(`transitous HTTP ${response.status}`);
   const { itineraries } = await response.json();
-  const soonest = (a, b) => Date.parse(a.endTime) - Date.parse(b.endTime);
-  const latest = (a, b) => Date.parse(b.startTime) - Date.parse(a.startTime);
+  const rides = ({ legs }) => legs.filter((leg) => leg.mode !== 'WALK');
+  const walking = ({ legs }) =>
+    legs
+      .filter((leg) => leg.mode === 'WALK')
+      .reduce((sum, leg) => sum + span(leg), 0);
+  const trouble = (found) =>
+    rides(found).length * CHANGE_MS + walking(found) / 2;
+  const soonest = (found) => Date.parse(found.endTime) + trouble(found);
+  const latest = (found) => trouble(found) - Date.parse(found.startTime);
+  const cost = moment && arriveBy ? latest : soonest;
   return itineraries
-    .filter(({ legs }) => legs.some((leg) => leg.mode !== 'WALK'))
-    .sort(moment && arriveBy ? latest : soonest);
+    .filter((found) => {
+      const [first] = rides(found);
+      if (!first) return false;
+      const starts = Date.parse(found.startTime);
+      const departs = Date.parse(first.startTime);
+      return (
+        !early ||
+        starts >= moment ||
+        (departs >= moment && departs - starts <= early)
+      );
+    })
+    .sort((a, b) => cost(a) - cost(b));
 }
 
 /** Google's own map of the journey, for people only. Free without a limit. */
-function googleMap(from, to, { env, lang }) {
+function googleMap(from, to, company, { env, lang }) {
   const key = env.GOOGLE_EMBED_KEY?.trim();
   if (!key) return null;
-  const point = ({ lat, lon }) => `${lat.toFixed(5)},${lon.toFixed(5)}`;
+  // A station given as a point is labelled with the nearest shop.
+  const point = (place) =>
+    company && distanceKm(place, company.hub) < 0.4
+      ? company.hub.address
+      : `${place.lat.toFixed(5)},${place.lon.toFixed(5)}`;
   return `https://www.google.com/maps/embed/v1/directions?${new URLSearchParams(
     {
       key,
@@ -175,15 +212,16 @@ function googleMap(from, to, { env, lang }) {
   )}`;
 }
 
-const busFacts = ({ name }) => ({
-  company: name,
+const busFacts = ({ name, sign }, lang) => ({
+  company: name[lang],
+  sign,
   times:
     'Not known here. Never state a bus time, line, stop or duration. Say that the exact times and the live positions are on the page of this company, linked under the answer.',
 });
 
 /** What is known about the buses of one town. */
-export const townBuses = (company) => ({
-  facts: { kind: 'buses', buses: busFacts(company) },
+export const townBuses = (company, lang) => ({
+  facts: { kind: 'buses', buses: busFacts(company, lang) },
   links: company.links,
 });
 
@@ -202,7 +240,9 @@ export async function planTransit(from, to, when, context) {
   const search = async (start, end) =>
     (await askTimetable(start, end, when, context))
       .map((found) => ({ found, journey: readJourney(found, zone, lang) }))
-      .filter(({ journey }) => !company || journey.walk_minutes <= WALK_MINUTES)
+      .filter(
+        ({ journey }) => !company || journey.total_walk_minutes <= WALK_MINUTES,
+      )
       .slice(0, 3);
   let ends = [from, to];
   let rest = null;
@@ -226,7 +266,7 @@ export async function planTransit(from, to, when, context) {
     silent = true;
   }
   if (!journeys.length) rest = null;
-  const map = googleMap(...(rest ?? [from, to]), context);
+  const map = googleMap(...(rest ?? [from, to]), company, context);
   return {
     source: journeys.length ? 'transit' : null,
     line: journeys.length ? readLegs(journeys[0].found.legs) : null,
@@ -234,6 +274,9 @@ export async function planTransit(from, to, when, context) {
     // Without a train to show, Google's map is the answer: open it at once.
     embed: map && { url: map, open: Boolean(company) || !journeys.length },
     facts: {
+      asked_for: when.moment
+        ? `${when.arriveBy ? 'arriving by' : 'leaving from'} ${localTime(when.moment, zone)}`
+        : 'leaving now',
       ...(journeys.length
         ? {
             date: localTime(journeys[0].found.startTime, zone).slice(0, 10),
@@ -247,10 +290,13 @@ export async function planTransit(from, to, when, context) {
           }),
       ...(rest && journeys.length
         ? {
-            journeys_cover_only: `${ends[0].name ?? 'the start'} to ${ends[1].name ?? 'the destination'}; the rest is by bus`,
+            important:
+              company === busCompanyAt(to)
+                ? `These trains end at ${company.hub.name}, not at the destination, and "arrive" is the time there. A bus from there is still needed; how long it takes is not known here. Say so.`
+                : `These trains start at ${company.hub.name}, not at the start. A bus to it is needed first; how long it takes is not known here. Say so.`,
           }
         : {}),
-      ...(company ? { buses: busFacts(company) } : {}),
+      ...(company ? { buses: busFacts(company, lang) } : {}),
       ...(map
         ? {
             on_the_page:

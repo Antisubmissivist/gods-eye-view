@@ -190,8 +190,9 @@ function describeFacts(facts, words) {
   if (facts.kind === 'places' && !facts.within_m)
     return words.rated(facts.places);
   if (facts.minutes_now) return words.routeNow(facts);
-  if (facts.journeys)
-    return facts.journeys[0].rides.map(words.train).join('').trim();
+  const trains = (facts.journeys?.[0].rides ?? []).map(words.train);
+  if (facts.buses) trains.push(words.buses(facts));
+  if (trains.length) return trains.join('').trim();
   return (words[facts.kind] ?? words.place)(facts);
 }
 

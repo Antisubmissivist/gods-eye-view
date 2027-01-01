@@ -12,7 +12,7 @@ import {
   placesNear,
   routeBetween,
 } from './life.js';
-import { googlePlaces, googleRoute } from './google.js';
+import { googlePlace, googlePlaces, googleRoute } from './google.js';
 import {
   busCompanyAt,
   inJapan,
@@ -132,7 +132,7 @@ TOOLS.push(
         'transit for trains, Shinkansen and buses. Default car.',
       ),
       time: string(
-        'Only for transit, and only if the visitor named a day or time: YYYY-MM-DDTHH:MM on the clocks at the start.',
+        'Only for transit, and only if the visitor named a day or time: YYYY-MM-DDTHH:MM exactly as they said it, never converted to UTC. "By 11:00 on 8 January" is 2027-01-08T11:00 with arrive_by true.',
       ),
       arrive_by: {
         type: 'boolean',
@@ -143,7 +143,7 @@ TOOLS.push(
   ),
   tool(
     'town_buses',
-    'Where to find the exact bus times, stops and live bus positions of one town. Use when the visitor asks about buses without naming a destination.',
+    'Where to find the exact bus times, stops and live bus positions of one town. Only when the visitor asks about buses without naming a destination; plan_route already includes this.',
     { place: PLACE },
     ['place'],
   ),
@@ -208,12 +208,14 @@ async function resolveArea(args, context, { cityKm, maxKm }) {
   // "Fires near that earthquake": USGS's wording is not a name a map knows.
   const known = context.seen?.get(query.toLowerCase());
   if (known) return { ...known, radiusKm: 300, name: query };
-  const place = await findPlace(query, context.lang, context.ctx);
+  const place =
+    (await findPlace(query, context.lang, context.ctx)) ??
+    (await googlePlace(query, context));
   if (!place)
     throw new NotFound(
       `No place called "${query}" was found.${/[^\p{sc=Latin}\p{sc=Common}]/u.test(query) ? ' Try once more with its name in English and its city.' : ''}`,
     );
-  const half = place.spanKm / 2;
+  const half = (place.spanKm ?? 0) / 2;
   return {
     name: place.name,
     lat: place.lat,
@@ -667,7 +669,7 @@ async function findTownBuses(args, context) {
     throw new NotFound(
       'Stop timetables of this town are not known here. With a start and a destination the journey can be looked up.',
     );
-  const { facts, links } = townBuses(company);
+  const { facts, links } = townBuses(company, context.lang);
   return {
     facts: { ...facts, place: area.name ?? args.place },
     source: null,

@@ -214,7 +214,7 @@ function instructions(lang, view, me, clock) {
         ),
     'You can also find places to eat, stay or shop, plan routes, and switch layers on the globe. You cannot book or pay: say that the links under the answer open the booking page, and never claim that something was booked or has a free table or room. Say how good or expensive a place is only with the rating and price in the result; if it has none, say that is not known.',
     'Only open_now tells whether a place is open at this moment; if it is missing, say that is not known. On the dates in special_hours those replace the usual hours. Do not state the current time.',
-    'For trains, name the line or train, and when it departs and arrives, for the first journey in the result. Times of trains are planned times. If "buses" says that bus times are not known here, say where the page links to them.',
+    'For trains, name the line or train, and when it departs and arrives, for the first journey in the result. If "asked_for" is not the time the visitor named, look again with the right one. Times of trains are planned times. If "buses" says that bus times are not known here, say where the page links to them.',
     'Call a tool whenever the question is about aircraft, earthquakes, fires, places, routes, trains, buses, layers, or going somewhere. Call several if the question has several parts. If one part depends on another result, wait for that result first.',
     `Then answer in ${LANGUAGES[lang]}, in at most three short sentences that answer exactly what was asked, starting with the answer itself.`,
     'A lookup lists only the first few results. Never conclude that something did not happen because it is missing from that list; look again with the place set.',

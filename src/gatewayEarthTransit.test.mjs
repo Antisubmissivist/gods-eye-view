@@ -120,6 +120,7 @@ test('a time named by the visitor is read on the clocks at the start', () => {
 });
 
 test('names written twice are shown once, in the language of the visitor', () => {
+  assert.equal(oneName('草６４', 'zh'), '草64');
   const express = '(通勤特快 Commuter Special Rapid) 東京 Tōkyō';
   assert.equal(oneName(express, 'ja'), '(通勤特快) 東京');
   assert.equal(oneName(express, 'en'), '(Commuter Special Rapid) Tōkyō');
@@ -140,12 +141,13 @@ test('Japanese trains come with their name and station times', async (t) => {
   );
   assert.equal(source, 'transit');
   assert.equal(facts.date, '2027-01-08');
+  assert.equal(facts.asked_for, 'leaving from 2027-01-08 09:00');
   const [journey] = facts.journeys;
   assert.deepEqual(
     [journey.leave, journey.arrive, journey.duration, journey.changes],
     ['09:00', '10:28', '1 h 28 min', 0],
   );
-  assert.equal(journey.walk_minutes, 4);
+  assert.equal(journey.total_walk_minutes, 4);
   assert.deepEqual(journey.rides[0].line, 'ひかり705号');
   assert.equal(journey.rides[0].departs, '09:03');
   assert.equal(journey.rides[0].arrives, '10:27');
@@ -158,7 +160,6 @@ test('Japanese trains come with their name and station times', async (t) => {
     [...new Set(asked.map((url) => url.hostname))],
     ['api.transitous.org'],
   );
-  assert.equal(asked[0].searchParams.get('time'), '2027-01-08T00:00:00.000Z');
   const said = '09:03 坐ひかり705号，10:27 到滨松，全程 1 小时 28 分钟。';
   assert.deepEqual(unsupportedNumbers(said, [facts]), []);
   assert.match(plainAnswer([{ facts }], 'zh'), /ひかり705号 09:03 从 東京/);
@@ -186,6 +187,81 @@ test('arriving by a time lists the latest departure first', async (t) => {
   );
 });
 
+test('"the 9:00 from the station" includes the 9:03, but not the 8:59', async (t) => {
+  const from = (start, departs) => ({
+    ...HIKARI,
+    startTime: start,
+    legs: [walk(start, departs), ride(departs, '2027-01-08T01:27:00Z')],
+  });
+  const inside = from('2027-01-07T23:57:00Z', '2027-01-08T00:03:00Z');
+  const gone = from('2027-01-07T23:55:00Z', '2027-01-07T23:59:00Z');
+  const { context, asked } = setting(t, {
+    timetable: () => answers(gone, inside),
+  });
+  const nine = go(TOKYO, HAMAMATSU, { time: '2027-01-08T09:00' });
+  const { facts } = await runTool('plan_route', nine, context);
+  assert.ok(asked[0].searchParams.get('time') < '2027-01-08T00:00');
+  assert.deepEqual(
+    facts.journeys.map(({ rides }) => rides[0].departs),
+    ['09:03'],
+  );
+});
+
+test('a direct train comes before one a minute faster with changes', async (t) => {
+  const hop = (start, end) =>
+    ride(`2027-01-08T00:${start}:00Z`, `2027-01-08T00:${end}:00Z`);
+  const changes = {
+    startTime: '2027-01-08T00:03:00Z',
+    endTime: '2027-01-08T00:39:00Z',
+    legs: [hop('03', '12'), hop('15', '25'), hop('28', '39')],
+  };
+  const direct = {
+    startTime: '2027-01-08T00:03:00Z',
+    endTime: '2027-01-08T00:40:00Z',
+    legs: [hop('03', '40')],
+  };
+  const { context } = setting(t, {
+    timetable: () => answers(changes, direct),
+  });
+  const { facts } = await runTool('plan_route', go(TOKYO, HAMAMATSU), context);
+  assert.deepEqual(
+    facts.journeys.map((journey) => journey.changes),
+    [0, 2],
+  );
+});
+
+test('a name the open map lacks is looked up on Google', async (t) => {
+  const before = globalThis.caches;
+  globalThis.caches = {
+    default: { match: async () => undefined, put: async () => {} },
+  };
+  t.after(() => {
+    globalThis.caches = before;
+  });
+  const { context } = setting(t, { timetable: () => answers() });
+  const answer = globalThis.fetch;
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    if (String(url).includes('nominatim')) return Response.json([]);
+    if (String(url).includes('searchText'))
+      return Response.json({
+        places: [
+          {
+            location: { latitude: HOSPITAL.lat, longitude: HOSPITAL.lon },
+            attribution: { title: '浜松医科大学医学部附属病院 - Google Maps' },
+          },
+        ],
+      });
+    return answer(url, init);
+  });
+  const { facts } = await runTool(
+    'plan_route',
+    { from: HAMAMATSU.name, to: '浜松医科大学医学部附属病院', mode: 'transit' },
+    context,
+  );
+  assert.equal(facts.to, '浜松医科大学医学部附属病院');
+  assert.equal(facts.buses.company, '远铁巴士');
+});
+
 test('a time in the past is refused, not replaced by now', async (t) => {
   const { context, asked } = setting(t, { timetable: () => answers(HIKARI) });
   const past = go(TOKYO, HAMAMATSU, { time: '2026-01-08T09:00' });
@@ -203,7 +279,7 @@ test('where only buses go, no time is stated and the company is named', async (t
   );
   // The train with the 40 minute walk would only hide the bus.
   assert.equal(facts.journeys, undefined);
-  assert.equal(facts.buses.company, '遠鉄バス');
+  assert.equal(facts.buses.company, '远铁巴士');
   assert.match(facts.buses.times, /Never state a bus time/);
   assert.deepEqual(
     map.links.map(({ kind }) => kind),
@@ -228,8 +304,13 @@ test('from far away the train goes to the hub and the bus does the rest', async 
   );
   assert.equal(asked.length, 2);
   assert.equal(facts.journeys[0].rides[0].to, '浜松');
-  assert.match(facts.journeys_cover_only, /to 浜松駅; the rest is by bus/);
-  assert.equal(new URL(map.embed.url).searchParams.get('origin'), hub);
+  assert.match(facts.important, /end at 浜松駅, not at the destination/);
+  // Even without the model, the answer does not stop at the station.
+  assert.match(plainAnswer([{ facts }], 'zh'), /10:27 到 浜松。.*远铁巴士/);
+  assert.equal(
+    new URL(map.embed.url).searchParams.get('origin'),
+    '浜松駅, 静岡県浜松市',
+  );
 });
 
 test('a silent timetable is called silent, and Google’s map still helps', async (t) => {
@@ -258,9 +339,9 @@ test('the timetable is not asked once the daily share is used', async (t) => {
 test('bus times of a town: the company’s own pages, or an honest no', async (t) => {
   const { context } = setting(t, { timetable: () => answers() });
   const known = await runTool('town_buses', { place: HAMAMATSU.name }, context);
-  assert.equal(known.facts.buses.company, '遠鉄バス');
+  assert.equal(known.facts.buses.sign, '遠鉄バス');
   assert.ok(known.map.links.every(({ url }) => url.startsWith('https://')));
-  assert.match(plainAnswer([known], 'zh'), /遠鉄バス 的官方页面/);
+  assert.match(plainAnswer([known], 'zh'), /远铁巴士 的官方页面/);
   const other = await runTool('town_buses', { place: PARIS.name }, context);
   assert.match(other.facts.error, /not known here/);
   assert.equal(busCompanyAt(TOKYO), null);

@@ -61,6 +61,7 @@ function readBounds(box) {
 const firstName = (name) =>
   String(name || '')
     .split(/[;/]/)[0]
+    .replace(/[(（]改札[内外][)）]/, '')
     .trim() || null;
 
 /** Plain "zh" brings traditional characters for many places. */
