@@ -17,11 +17,6 @@ const APP_PREFIX = '/gods-eye';
 const ASSET_EXT =
   /\.(?:js|mjs|css|json|jsonl|geojson|glb|gltf|wasm|png|jpe?g|webp|avif|gif|svg|ico|ttf|woff2?|xml|txt|map|pbf)$/i;
 
-// The Earth page carries its own description. The cockpit is an older view of
-// the same data, so search engines are pointed at the main page.
-const CLASSIC_HEAD =
-  '<link rel="canonical" href="https://antist.ai/gods-eye/">';
-
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -41,6 +36,12 @@ export default {
 
     // 2. Static app assets under /gods-eye/*
     if (url.pathname === APP_PREFIX) {
+      return Response.redirect(`${url.origin}${APP_PREFIX}/${url.search}`, 301);
+    }
+
+    // The old cockpit had its own address. Browsers keep the part after "#", so
+    // a shared view still opens at its place.
+    if (/^\/gods-eye\/classic(\/|$)/.test(url.pathname)) {
       return Response.redirect(`${url.origin}${APP_PREFIX}/${url.search}`, 301);
     }
 
@@ -67,23 +68,21 @@ export default {
     }
 
     if (contentType.includes('text/html')) {
-      const html = await assetResp.text();
-      const patched = url.pathname.startsWith(`${APP_PREFIX}/classic`)
-        ? html.replace('</head>', `${CLASSIC_HEAD}</head>`)
-        : html;
       const headers = new Headers(assetResp.headers);
       headers.delete('content-length');
       headers.delete('x-frame-options');
       headers.delete('content-security-policy');
       headers.set('cache-control', 'public, max-age=300');
-      return new Response(patched, { status: assetResp.status, headers });
+      return new Response(assetResp.body, {
+        status: assetResp.status,
+        headers,
+      });
     }
 
     // Cache immutable Vite/Cesium bundles aggressively at the edge & browser.
     if (
       assetResp.status === 200 &&
-      (url.pathname.startsWith(`${APP_PREFIX}/assets/`) ||
-        url.pathname.startsWith(`${APP_PREFIX}/earth/`) ||
+      (url.pathname.startsWith(`${APP_PREFIX}/earth/`) ||
         url.pathname.startsWith(`${APP_PREFIX}/cesium/`))
     ) {
       const headers = new Headers(assetResp.headers);
@@ -97,7 +96,7 @@ export default {
     // Same file name on every release, so these are kept for a day only.
     if (
       assetResp.status === 200 &&
-      /^\/gods-eye\/(?:textures|fonts)\//.test(url.pathname)
+      /^\/gods-eye\/(?:textures|fonts|models|data)\//.test(url.pathname)
     ) {
       const headers = new Headers(assetResp.headers);
       headers.set('cache-control', 'public, max-age=86400');

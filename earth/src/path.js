@@ -1,0 +1,69 @@
+/**
+ * The smoothest way to move and zoom at once (van Wijk and Nuij, 2003): equal
+ * steps along it look like equal changes on screen. A long hop rises first, and
+ * a dive shrinks the view by the same share every second.
+ */
+const EARTH = 6_371_000;
+const RHO = 1.25;
+
+const toVector = ({ lat, lon }) => [
+  Math.cos(lat) * Math.cos(lon),
+  Math.cos(lat) * Math.sin(lon),
+  Math.sin(lat),
+];
+
+/** A point on the great circle, 0 at `a` and 1 at `b`. */
+function between(a, b, t) {
+  const dot = Math.min(
+    1,
+    Math.max(-1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]),
+  );
+  const angle = Math.acos(dot);
+  const s = Math.sin(angle);
+  const [p, q] =
+    s < 1e-9
+      ? [1 - t, t]
+      : [Math.sin((1 - t) * angle) / s, Math.sin(t * angle) / s];
+  const v = a.map((value, i) => value * p + b[i] * q);
+  return {
+    lat: Math.atan2(v[2], Math.hypot(v[0], v[1])),
+    lon: Math.atan2(v[1], v[0]),
+  };
+}
+
+export function createPath(from, to) {
+  const a = toVector(from);
+  const b = toVector(to);
+  const dot = Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]);
+  const far = Math.acos(Math.max(-1, dot)) * EARTH;
+  const w0 = from.range;
+  const w1 = to.range;
+  const rho2 = RHO * RHO;
+  // Hardly any sideways motion: only zoom.
+  if (far < Math.min(w0, w1) * 1e-3) {
+    const turn = Math.log(w1 / w0) / RHO;
+    const length = Math.max(Math.abs(turn), 0.05);
+    return {
+      length,
+      at: (s) => ({
+        ...between(a, b, s / length),
+        range: w0 * (w1 / w0) ** (s / length),
+      }),
+    };
+  }
+  const grow = (w, sign) =>
+    (w1 * w1 - w0 * w0 + sign * rho2 * rho2 * far * far) / (2 * w * rho2 * far);
+  const r0 = -Math.asinh(grow(w0, 1));
+  const r1 = -Math.asinh(grow(w1, -1));
+  const length = (r1 - r0) / RHO;
+  const moved = (s) =>
+    (w0 * (Math.cosh(r0) * Math.tanh(RHO * s + r0) - Math.sinh(r0))) /
+    (rho2 * far);
+  return {
+    length,
+    at: (s) => ({
+      ...between(a, b, Math.min(1, Math.max(0, moved(s)))),
+      range: (w0 * Math.cosh(r0)) / Math.cosh(RHO * s + r0),
+    }),
+  };
+}

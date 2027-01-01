@@ -34,6 +34,13 @@ export function aircraftFromRecord(record) {
     altitudeM: onGround ? 0 : scaled(record.alt_baro, 0.3048),
     speedKmh: scaled(record.gs, 1.852),
     heading: scaled(record.track, 1),
+    // For drawing: height above the globe's own surface, climb and bank.
+    geomM: onGround ? null : scaled(record.alt_geom, 0.3048),
+    climb: Number.isFinite(record.baro_rate)
+      ? Number((record.baro_rate * 0.00508).toFixed(1))
+      : null,
+    roll: scaled(record.roll, 1),
+    category: record.category || null,
     onGround,
   };
 }
@@ -65,7 +72,7 @@ export async function aircraftNear(point, env, ctx) {
   const lat = (Math.round(point.lat / GRID) * GRID).toFixed(1);
   const lon = (Math.round(point.lon / GRID) * GRID).toFixed(1);
   const stored = (name) =>
-    new Request(`https://cache.antist.ai/gev/earth/v4/${name}/${lat},${lon}`);
+    new Request(`https://cache.antist.ai/gev/earth/v5/${name}/${lat},${lon}`);
   const hit = await caches.default.match(stored('air'));
   if (hit) return hit.json();
   let feed;

@@ -5,6 +5,13 @@
 import { distanceKm, findPlace, namePoint } from './places.js';
 import { findQuakes, fireCells, namedStrongest } from './events.js';
 import { FEED_KM, aircraftNear, routeFits } from './flights.js';
+import {
+  CATEGORIES,
+  bookingLinks,
+  journeyLink,
+  placesNear,
+  routeBetween,
+} from './life.js';
 
 const string = (description) => ({ type: 'string', description });
 const number = (description) => ({ type: 'number', description });
@@ -75,6 +82,68 @@ export const TOOLS = [
   ),
 ];
 
+TOOLS.push(
+  tool(
+    'find_places',
+    'Shops and services near a place: restaurants, cafes, hotels, pharmacies, stations and so on, nearest first. There are no ratings, prices or vacancies. For hotels and restaurants the page shows links where the visitor can book.',
+    {
+      category: choice(Object.keys(CATEGORIES), 'What to look for.'),
+      wish: string(
+        'One or two words the name or cuisine should contain, in English as OpenStreetMap writes cuisines, e.g. "sushi", "ramen", "italian". "any" if the visitor named nothing.',
+      ),
+      place: string(
+        'Where, in English. "me" is the visitor\'s own position, "here" is the middle of the map.',
+      ),
+      radius_m: number('How far to look, 200 to 5000. Default 1000.'),
+      check_in: string('Hotels only: arrival date as YYYY-MM-DD.'),
+      check_out: string('Hotels only: departure date as YYYY-MM-DD.'),
+      adults: number('Hotels only. Default 2.'),
+    },
+    ['category', 'wish', 'place'],
+  ),
+  tool(
+    'plan_route',
+    'A route drawn on the map, with distance and usual travel time. It does not know current traffic or train timetables; for "transit" the page gives a link to Google Maps instead.',
+    {
+      from: string(
+        'Start, in English. "me" is the visitor\'s own position, "here" is the middle of the map.',
+      ),
+      to: string('Destination, in English, or "me" or "here".'),
+      mode: choice(['car', 'foot', 'bike', 'transit'], 'Default car.'),
+    },
+    ['from', 'to'],
+  ),
+  tool(
+    'switch_layer',
+    'Show or hide something on the globe when the visitor asks to see it or to turn it off.',
+    {
+      layer: choice(
+        [
+          'flights',
+          'military',
+          'satellites',
+          'launches',
+          'quakes',
+          'fires',
+          'ships',
+          'transit',
+          'bikes',
+          'cameras',
+          'readers',
+          'radio',
+          'cables',
+          'datacenters',
+          'dams',
+          'bases',
+        ],
+        'bikes: shared bikes. cameras: public road cameras. readers: number plate readers. radio: live radio stations. bases: military sites.',
+      ),
+      on: { type: 'boolean' },
+    },
+    ['layer', 'on'],
+  ),
+);
+
 const clamp = (value, low, high, fallback) =>
   Number.isFinite(Number(value)) && value !== null && value !== ''
     ? Math.min(high, Math.max(low, Number(value)))
@@ -91,6 +160,13 @@ async function resolveArea(args, context, { cityKm, maxKm }) {
   const query = String(args.place || '').trim();
   if (!query || /^(the )?(whole )?(world|earth|globe)$/i.test(query))
     return null;
+  if (/^me$/i.test(query)) {
+    if (!context.me)
+      throw new NotFound(
+        'The visitor has not shared their position. They can press the button for their own position on the map and ask again.',
+      );
+    return { ...context.me, radiusKm: cityKm, name: null };
+  }
   if (/^here$/i.test(query)) {
     const { lat, lon } = context.view;
     return { lat, lon, radiusKm: cityKm, name: null };
@@ -341,7 +417,140 @@ async function showPlace(args, context) {
   };
 }
 
+const AS_NAMED = { cityKm: 1, maxKm: 4000 };
+
+async function findPlaces(args, context) {
+  const category = CATEGORIES[args.category] ? args.category : 'restaurant';
+  const area = await resolveArea(
+    { place: args.place || 'here' },
+    context,
+    AS_NAMED,
+  );
+  if (!area) throw new NotFound('Say near which place to look.');
+  const radius = clamp(args.radius_m, 200, 5000, 1000);
+  const all = await placesNear(category, args.wish, area, radius, context);
+  const top = all.slice(0, 8);
+  const stay = {
+    checkIn: args.check_in,
+    checkOut: args.check_out,
+    adults: clamp(args.adults, 1, 10, 2),
+  };
+  return {
+    facts: {
+      kind: 'places',
+      category,
+      near: area.name ?? (/^me$/i.test(args.place) ? 'the visitor' : 'here'),
+      within_m: radius,
+      wish: args.wish || null,
+      count: all.length === 120 ? 'at least 120' : all.length,
+      ...(all.length ? {} : { outcome: 'The lookup worked. None found.' }),
+      listed_by: 'distance',
+      note: 'Mapped by volunteers; no ratings, prices or vacancies. Opening hours may be out of date.',
+      places: top.map((place) => ({
+        name: place.name,
+        distance_m: place.distanceM,
+        cuisine: place.cuisine,
+        opening_hours: place.hours,
+        stars: place.stars,
+        takes_bookings: place.takesBookings,
+      })),
+    },
+    source: 'places',
+    at: Date.now(),
+    map: {
+      layer: null,
+      lat: area.lat,
+      lon: area.lon,
+      radiusKm: Math.max(
+        0.35,
+        ((top.at(-1)?.distanceM ?? radius) / 1000) * 1.1,
+      ),
+      focus: null,
+      tilt: true,
+      items: top.map((place) => ({
+        lat: place.lat,
+        lon: place.lon,
+        name: place.name,
+        links: bookingLinks(place, category, stay),
+      })),
+      spots: true,
+    },
+  };
+}
+
+async function planRoute(args, context) {
+  const mode = ['car', 'foot', 'bike', 'transit'].includes(args.mode)
+    ? args.mode
+    : 'car';
+  const [from, to] = await Promise.all(
+    [args.from, args.to].map((place) =>
+      resolveArea({ place }, context, AS_NAMED),
+    ),
+  );
+  if (!from || !to) throw new NotFound('A route needs a start and an end.');
+  const links = [{ kind: 'journey', url: journeyLink(from, to, mode) }];
+  const ends = [from, to].map(({ lat, lon, name }) => ({ lat, lon, name }));
+  const half = distanceKm(from, to) / 2;
+  const middle = {
+    lat: (from.lat + to.lat) / 2,
+    lon: (from.lon + to.lon) / 2,
+    radiusKm: Math.max(0.4, half * 1.25),
+  };
+  const facts = {
+    kind: 'route',
+    from: from.name ?? args.from,
+    to: to.name ?? args.to,
+    mode,
+  };
+  const found = { source: 'roads', at: Date.now() };
+  if (mode === 'transit')
+    return {
+      ...found,
+      facts: {
+        ...facts,
+        outcome:
+          'Trains and buses are not known here; the page shows a link to Google Maps with this journey.',
+      },
+      map: { ...middle, layer: null, focus: null, ends, links },
+    };
+  const route = await routeBetween(from, to, mode, context.ctx);
+  if (!route)
+    throw new NotFound('There is no road route between these two places.');
+  return {
+    ...found,
+    facts: {
+      ...facts,
+      distance_km: route.km,
+      usual_minutes: route.minutes,
+      main_roads: route.roads,
+      note: 'Usual time without current traffic.',
+    },
+    map: {
+      ...middle,
+      layer: null,
+      focus: null,
+      tilt: half < 40,
+      ends,
+      links,
+      line: route.line,
+    },
+  };
+}
+
+async function switchLayer(args) {
+  const on = args.on !== false;
+  return {
+    facts: { kind: 'layer', layer: args.layer, shown: on },
+    source: null,
+    at: Date.now(),
+    map: { switch: { layer: String(args.layer), on } },
+  };
+}
+
 const RUN = {
+  find_places: findPlaces,
+  plan_route: planRoute,
+  switch_layer: switchLayer,
   find_flights: findFlights,
   find_earthquakes: findEarthquakes,
   find_fires: findFires,

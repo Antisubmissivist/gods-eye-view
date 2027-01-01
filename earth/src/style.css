@@ -235,6 +235,89 @@ button.row:hover strong {
   height: 300px;
 }
 
+/* ---- things one can do ---- */
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  padding: 0 0 12px 58px;
+  margin-top: -4px;
+  font-size: 14px;
+}
+.links a,
+.links .inline {
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+  color: var(--amber);
+  text-decoration: underline;
+  text-decoration-color: rgb(255 179 71 / 0.45);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.25em;
+}
+.links a:hover,
+.links .inline:hover {
+  text-decoration-color: currentColor;
+}
+.action {
+  margin-top: 20px;
+  min-height: 44px;
+  padding: 0 18px;
+  font-weight: 600;
+  color: var(--space);
+  background: var(--amber);
+  border-radius: 12px;
+}
+.action:hover {
+  background: #ffc470;
+}
+.picture {
+  margin-top: 16px;
+  color: var(--ink-2);
+}
+.picture img {
+  display: block;
+  width: 100%;
+  border-radius: 10px;
+}
+audio {
+  width: 100%;
+  margin-top: 18px;
+}
+.switches button {
+  width: 100%;
+  min-height: 46px;
+  display: grid;
+  grid-template-columns: 30px 1fr auto;
+  align-items: center;
+}
+.switches i {
+  width: 14px;
+  height: 14px;
+  border: 1.5px solid var(--ink-3);
+  border-radius: 50%;
+}
+.switches [aria-checked='true'] i {
+  background: var(--key);
+  border-color: var(--key);
+}
+.switches strong {
+  font-weight: 500;
+  color: var(--ink-2);
+}
+.switches [aria-checked='true'] strong,
+.switches button:hover strong {
+  color: var(--ink);
+}
+.switches span {
+  font-size: 13px;
+  color: var(--ink-3);
+}
+.figure.alarm {
+  color: #7fd6ff;
+}
+
 .back {
   min-height: 36px;
   margin-top: -1vh;
@@ -388,46 +471,33 @@ footer {
   text-overflow: ellipsis;
 }
 
-.layers {
+.layers,
+.leave {
   position: absolute;
   top: 16px;
-  right: 24px;
   display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 16px;
+  font-size: 15px;
+  font-weight: 600;
   background: var(--raised);
   border: 1px solid var(--line);
   border-radius: 12px;
 }
-.layers button {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 40px;
-  padding: 0 12px;
-  font-size: 14px;
-  color: var(--ink-3);
+.layers {
+  right: 24px;
 }
-.layers button::before {
-  content: '';
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  border: 1.5px solid currentColor;
+.layers:hover {
+  border-color: var(--ink-3);
 }
-.layers button[aria-pressed='true'] {
-  color: var(--ink);
-}
-.layers button[aria-pressed='true']::before {
-  border-color: var(--key);
-  background: var(--key);
-}
-.layers [data-layer='flights'] {
-  --key: var(--ink);
-}
-.layers [data-layer='quakes'] {
-  --key: var(--amber);
-}
-.layers [data-layer='fires'] {
-  --key: var(--fire);
+.leave {
+  left: 50%;
+  translate: -50%;
+  color: var(--space);
+  background: var(--amber);
+  border-color: var(--amber);
 }
 
 .controls {
@@ -449,14 +519,6 @@ footer {
 }
 .controls button:hover {
   border-color: var(--ink-3);
-}
-#city {
-  padding: 0 16px;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--space);
-  background: var(--amber);
-  border-color: var(--amber);
 }
 .notice {
   position: absolute;
@@ -531,17 +593,20 @@ footer {
   .ask input {
     font-size: 16px;
   }
-  .layers {
+  .layers,
+  .leave {
     top: max(8px, env(safe-area-inset-top));
+  }
+  .layers {
     right: 12px;
   }
-  .layers button {
-    min-height: 44px;
-    padding: 0 9px;
+  .leave {
+    left: 12px;
+    translate: none;
   }
   .controls {
     right: 12px;
-    bottom: 34px;
+    bottom: 62px;
   }
   #closer,
   #farther {
@@ -551,7 +616,7 @@ footer {
     right: 12px;
   }
   .notice {
-    bottom: 88px;
+    bottom: 116px;
     width: max-content;
     max-width: 90%;
   }

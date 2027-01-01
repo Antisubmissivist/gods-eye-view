@@ -1,12 +1,12 @@
-/**
- * Everything drawn on the globe. All marks are sprites from one collection
- * type, so they share a single GPU program.
- */
+/** Flat marks on the map: fires, found places, the visitor, and a route. */
 import * as Cesium from 'cesium';
 
 const SIZE = 64;
-/** After this many seconds without news, aircraft stop where they are. */
-const MAX_GLIDE = 120;
+const { Cartesian3 } = Cesium;
+const color = (css, alpha = 1) =>
+  Cesium.Color.fromCssColorString(css).withAlpha(alpha);
+const AMBER = color('#ffb347');
+const FIRE = color('#ff6a3d');
 
 function sprite(paint) {
   const canvas = document.createElement('canvas');
@@ -16,58 +16,16 @@ function sprite(paint) {
   paint(pen);
   return canvas;
 }
-
-const PLANE = sprite((pen) => {
-  pen.scale(2.3, 2.3);
+const disc = (pen, radius, fill, line, width) => {
   pen.beginPath();
-  // Nose up: fuselage, swept wings, tail.
-  for (const [x, y] of [
-    [0, -12],
-    [1.6, -9],
-    [1.6, -3],
-    [11, 3.5],
-    [11, 5.5],
-    [1.6, 2.6],
-    [1.2, 8],
-    [4.4, 10.6],
-    [4.4, 12],
-    [0, 10.8],
-  ])
-    pen.lineTo(x, y);
-  for (const [x, y] of [
-    [-4.4, 12],
-    [-4.4, 10.6],
-    [-1.2, 8],
-    [-1.6, 2.6],
-    [-11, 5.5],
-    [-11, 3.5],
-    [-1.6, -3],
-    [-1.6, -9],
-  ])
-    pen.lineTo(x, y);
-  pen.closePath();
-  pen.lineJoin = 'round';
-  pen.lineWidth = 1.6;
-  pen.strokeStyle = 'rgba(5, 7, 10, 0.85)';
+  pen.arc(0, 0, radius, 0, Math.PI * 2);
+  pen.fillStyle = fill;
+  pen.fill();
+  if (!width) return;
+  pen.lineWidth = width;
+  pen.strokeStyle = line;
   pen.stroke();
-  pen.fillStyle = '#fff';
-  pen.fill();
-});
-
-const RING = sprite((pen) => {
-  pen.strokeStyle = '#fff';
-  pen.fillStyle = 'rgba(255, 255, 255, 0.16)';
-  pen.lineWidth = 4;
-  pen.beginPath();
-  pen.arc(0, 0, 27, 0, Math.PI * 2);
-  pen.fill();
-  pen.stroke();
-  pen.fillStyle = '#fff';
-  pen.beginPath();
-  pen.arc(0, 0, 5, 0, Math.PI * 2);
-  pen.fill();
-});
-
+};
 const EMBER = sprite((pen) => {
   const glow = pen.createRadialGradient(0, 0, 2, 0, 0, 30);
   glow.addColorStop(0, 'rgba(255, 255, 255, 1)');
@@ -76,71 +34,48 @@ const EMBER = sprite((pen) => {
   pen.fillStyle = glow;
   pen.fillRect(-32, -32, 64, 64);
 });
+const ME = sprite((pen) => {
+  disc(pen, 28, 'rgba(77, 163, 255, 0.25)');
+  disc(pen, 14, '#4da3ff', '#fff', 5);
+});
+const numbered = (number) =>
+  sprite((pen) => {
+    disc(pen, 25, '#ffb347', '#05070a', 4);
+    pen.fillStyle = '#05070a';
+    pen.font = '700 30px Archivo, sans-serif';
+    pen.textAlign = 'center';
+    pen.textBaseline = 'middle';
+    pen.fillText(String(number), 0, 2);
+  });
 
-const color = (css, alpha = 1) =>
-  Cesium.Color.fromCssColorString(css).withAlpha(alpha);
-const INK = color('#f3f0ea');
-const AMBER = color('#ffb347');
-const FIRE = color('#ff6a3d');
-
-/** Move a point along its heading; fine for the seconds between updates. */
-export function glide(craft, seconds) {
-  if (craft.onGround || !craft.speedKmh || craft.heading === null) return craft;
-  const km = (craft.speedKmh / 3600) * seconds;
-  const angle = (craft.heading * Math.PI) / 180;
-  return {
-    lat: craft.lat + (km * Math.cos(angle)) / 111.2,
-    lon:
-      craft.lon +
-      (km * Math.sin(angle)) /
-        (111.2 * Math.max(0.05, Math.cos((craft.lat * Math.PI) / 180))),
-  };
-}
-
-export function createMarkers({ scene, draw }) {
+export function createMarkers({ scene, draw, rig }) {
   const collection = () =>
     scene.primitives.add(new Cesium.BillboardCollection());
   const fires = collection();
-  const quakes = collection();
-  const flights = collection();
-  const scratch = new Cesium.Cartesian3();
-  /** A small globe needs small marks, or they cover the land under them. */
+  const places = collection();
+  const self = collection();
+  let route = null;
+  let routeTurn = 0;
   const fit = () => {
     const { clientWidth, clientHeight } = scene.canvas;
     return Cesium.Math.clamp(Math.min(clientWidth, clientHeight) / 800, 0.5, 1);
   };
-  let fleet = [];
-  let fleetAt = 0;
-  let chosen = null;
-
-  const positionOf = (craft, seconds) => {
-    const { lat, lon } = glide(craft, seconds);
-    return Cesium.Cartesian3.fromDegrees(
-      lon,
-      lat,
-      Math.max(craft.altitudeM || 0, 30),
-      undefined,
-      scratch,
-    );
+  const above = {
+    // Buildings must not hide what the visitor asked for.
+    disableDepthTestDistance: 200_000,
+    verticalOrigin: Cesium.VerticalOrigin.CENTER,
   };
 
-  // Aircraft creep along between updates; four small steps a second look
-  // smooth from this height and leave the computer idle in between.
-  const timer = setInterval(() => {
-    if (!fleet.length || !flights.show || document.hidden) return;
-    const seconds = Math.min(MAX_GLIDE, (Date.now() - fleetAt) / 1000);
-    for (const { mark, craft } of fleet)
-      mark.position = positionOf(craft, seconds);
-    draw();
-  }, 250);
-
-  function paintFleet() {
-    for (const { mark, craft } of fleet) {
-      const on = craft.id === chosen;
-      mark.color = on ? AMBER : craft.onGround ? INK.withAlpha(0.45) : INK;
-      mark.scale = on ? 0.62 : craft.onGround ? 0.26 : 0.4;
-    }
-  }
+  /*
+   * Low above the ground, marks on the far side of the Earth are so distant
+   * that the depth test lets some of them shine through it.
+   */
+  let wanted = true;
+  const hideFar = () => {
+    fires.show = wanted && scene.camera.positionCartographic.height > 120_000;
+  };
+  scene.camera.changed.addEventListener(hideFar);
+  scene.camera.moveEnd.addEventListener(hideFar);
 
   return {
     setFires(cells) {
@@ -149,7 +84,7 @@ export function createMarkers({ scene, draw }) {
       for (const [lon, lat, count, megawatts] of cells) {
         const heat = Math.min(1, Math.log10(1 + megawatts) / 3.6);
         fires.add({
-          position: Cesium.Cartesian3.fromDegrees(lon, lat, 2000),
+          position: Cartesian3.fromDegrees(lon, lat, 2000),
           image: EMBER,
           imageId: 'ember',
           scale: (0.05 + heat ** 2 * 0.26) * size,
@@ -160,48 +95,89 @@ export function createMarkers({ scene, draw }) {
       }
       draw();
     },
-    setQuakes(list) {
-      quakes.removeAll();
-      const size = fit();
-      // Strongest last, so it is drawn on top.
-      for (const quake of [...list].sort((a, b) => a.magnitude - b.magnitude))
-        quakes.add({
-          position: Cesium.Cartesian3.fromDegrees(quake.lon, quake.lat, 4000),
-          image: RING,
-          imageId: 'ring',
-          scale: (0.1 + Math.max(0, quake.magnitude - 2) ** 1.5 * 0.1) * size,
-          color: AMBER.withAlpha(quake.magnitude >= 4.5 ? 1 : 0.6),
-          id: { kind: 'quake', quake },
+    showFires(on) {
+      wanted = on;
+      hideFar();
+      draw();
+    },
+    /** Numbered pins, in the order of the list beside the map. */
+    setPlaces(items) {
+      places.removeAll();
+      const ground = rig.ground();
+      items.forEach((item, index) =>
+        places.add({
+          ...above,
+          position: Cartesian3.fromDegrees(item.lon, item.lat, ground + 25),
+          image: numbered(index + 1),
+          imageId: `place-${index + 1}`,
+          scale: 0.52,
+          id: { kind: 'place', index },
+        }),
+      );
+      draw();
+    },
+    /** Put the pins on the ground once its height is known. */
+    settle() {
+      const ground = rig.ground();
+      for (const marks of [places, self])
+        for (let i = 0; i < marks.length; i++) {
+          const mark = marks.get(i);
+          const at = Cesium.Cartographic.fromCartesian(mark.position);
+          mark.position = Cartesian3.fromRadians(
+            at.longitude,
+            at.latitude,
+            ground + (marks === self ? 3 : 25),
+          );
+        }
+      draw();
+    },
+    setMe(point) {
+      self.removeAll();
+      if (point)
+        self.add({
+          ...above,
+          position: Cartesian3.fromDegrees(point.lon, point.lat, 30),
+          image: ME,
+          imageId: 'me',
+          scale: 0.55,
+          id: { kind: 'me' },
         });
       draw();
     },
-    setFlights({ aircraft, at }) {
-      flights.removeAll();
-      fleetAt = at;
-      const seconds = (Date.now() - at) / 1000;
-      fleet = aircraft.map((craft) => ({
-        craft,
-        mark: flights.add({
-          position: positionOf(craft, seconds),
-          image: PLANE,
-          imageId: 'plane',
-          alignedAxis: Cesium.Cartesian3.UNIT_Z,
-          rotation: -Cesium.Math.toRadians(craft.heading ?? 0),
-          id: { kind: 'flight', craft, at },
+    /** A line that lies on the streets, whatever the shape of the ground. */
+    async setRoute(line) {
+      const turn = ++routeTurn;
+      if (route) scene.groundPrimitives.remove(route);
+      route = null;
+      draw();
+      if (!line?.length) return;
+      await Cesium.GroundPolylinePrimitive.initializeTerrainHeights();
+      if (turn !== routeTurn) return;
+      route = scene.groundPrimitives.add(
+        new Cesium.GroundPolylinePrimitive({
+          geometryInstances: new Cesium.GeometryInstance({
+            geometry: new Cesium.GroundPolylineGeometry({
+              positions: line.map(([lon, lat]) =>
+                Cartesian3.fromDegrees(lon, lat),
+              ),
+              width: 9,
+            }),
+          }),
+          appearance: new Cesium.PolylineMaterialAppearance({
+            material: Cesium.Material.fromType('PolylineOutline', {
+              color: AMBER,
+              outlineColor: color('#05070a', 0.85),
+              outlineWidth: 2.5,
+            }),
+          }),
+          classificationType: Cesium.ClassificationType.BOTH,
         }),
-      }));
-      paintFleet();
-      draw();
-    },
-    choose(id) {
-      chosen = id;
-      paintFleet();
-      draw();
-    },
-    find: (id) => fleet.find(({ craft }) => craft.id === id)?.craft ?? null,
-    show(layer, visible) {
-      ({ fires, quakes, flights })[layer].show = visible;
-      draw();
+      );
+      // It is prepared in the background; keep drawing until it is there.
+      const wait = setInterval(() => {
+        draw();
+        if (!route || route.ready) clearInterval(wait);
+      }, 120);
     },
     /** What the pointer is on, with a few pixels of forgiveness. */
     pick(position) {
@@ -210,7 +186,7 @@ export function createMarkers({ scene, draw }) {
     },
     /** Screen position of a point, or null behind the Earth. */
     onScreen({ lat, lon, altitudeM = 0 }) {
-      const point = Cesium.Cartesian3.fromDegrees(lon, lat, altitudeM);
+      const point = Cartesian3.fromDegrees(lon, lat, altitudeM);
       const hidden = !new Cesium.EllipsoidalOccluder(
         Cesium.Ellipsoid.WGS84,
         scene.camera.positionWC,
@@ -220,8 +196,15 @@ export function createMarkers({ scene, draw }) {
         : (Cesium.SceneTransforms.worldToWindowCoordinates(scene, point) ??
             null);
     },
-    glide: (craft) =>
-      glide(craft, Math.min(MAX_GLIDE, (Date.now() - fleetAt) / 1000)),
-    destroy: () => clearInterval(timer),
+    /** Where on the globe the pointer is, or null in empty space. */
+    under(position) {
+      const hit = scene.camera.pickEllipsoid(position);
+      if (!hit) return null;
+      const at = Cesium.Cartographic.fromCartesian(hit);
+      return {
+        lat: Cesium.Math.toDegrees(at.latitude),
+        lon: Cesium.Math.toDegrees(at.longitude),
+      };
+    },
   };
 }

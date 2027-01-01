@@ -67,11 +67,18 @@ const PHRASES = {
     fires: (f, p) =>
       `Satellites made ${f.fire_detections} fire detections in the past 24 hours, ${p}.`,
     fire: (s) => ` The strongest spot is in ${s}.`,
+    places: (f) =>
+      `${f.count} places found within ${f.within_m} m${f.places[0] ? `; the nearest is ${f.places[0].name}, ${f.places[0].distance_m} m away.` : '.'}`,
+    route: (f) =>
+      f.distance_km
+        ? `${f.from} to ${f.to} is ${f.distance_km} km, usually ${f.usual_minutes} minutes.`
+        : `The link below opens the journey from ${f.from} to ${f.to}.`,
+    layer: (f) => (f.shown ? 'It is on the globe now.' : 'It is hidden now.'),
     place: (f) => `This is ${f.name ?? 'the place you asked for'}.`,
     failed: 'That data source is not answering right now. Please try again.',
     partly: ' One of the lookups failed, so that part is not known.',
     scope:
-      'I can answer questions about aircraft in the air, earthquakes and fires, or take you to a place.',
+      'I can answer questions about aircraft, earthquakes and fires, find places to eat or stay, plan routes, or take you somewhere.',
   },
   zh: {
     here: '这一带',
@@ -87,10 +94,18 @@ const PHRASES = {
     fires: (f, p) =>
       `过去 24 小时，卫星在${p}探测到 ${f.fire_detections} 个火点。`,
     fire: (s) => `最强的一处在${s}。`,
+    places: (f) =>
+      `${f.within_m} 米内找到 ${f.count} 处${f.places[0] ? `，最近的是 ${f.places[0].name}，距离 ${f.places[0].distance_m} 米。` : '。'}`,
+    route: (f) =>
+      f.distance_km
+        ? `从 ${f.from} 到 ${f.to} 全程 ${f.distance_km} 公里，通常要 ${f.usual_minutes} 分钟。`
+        : `下面的链接可以打开从 ${f.from} 到 ${f.to} 的行程。`,
+    layer: (f) => (f.shown ? '已经显示在地球上了。' : '已经隐藏了。'),
     place: (f) => `这里是${f.name ?? '你要找的地方'}。`,
     failed: '这个数据来源现在没有回应，请稍后再试。',
     partly: '其中一项查询没有成功，所以那一部分暂时不能下结论。',
-    scope: '我能回答空中的飞机、地震和火点，也能带你去某个地方。',
+    scope:
+      '我能回答飞机、地震和火点的问题，也能找餐厅和酒店、规划路线，或者带你去某个地方。',
   },
   ja: {
     here: 'この付近',
@@ -106,12 +121,19 @@ const PHRASES = {
     fires: (f, p) =>
       `過去 24 時間に、衛星が${p}で ${f.fire_detections} 件の火災を検知しました。`,
     fire: (s) => `最も強いのは${s}です。`,
+    places: (f) =>
+      `${f.within_m} m 以内に ${f.count} 件見つかりました${f.places[0] ? `。一番近いのは ${f.places[0].name}、${f.places[0].distance_m} m です。` : '。'}`,
+    route: (f) =>
+      f.distance_km
+        ? `${f.from} から ${f.to} まで ${f.distance_km} km、通常 ${f.usual_minutes} 分です。`
+        : `下のリンクから ${f.from} から ${f.to} への経路を開けます。`,
+    layer: (f) => (f.shown ? '地球に表示しました。' : '非表示にしました。'),
     place: (f) => `${f.name ?? 'お探しの場所'}です。`,
     partly: 'なお、照会の一つが失敗したため、その部分は分かっていません。',
     failed:
       'このデータ元はいま応答していません。しばらくしてからお試しください。',
     scope:
-      '飛行中の航空機、地震、火災についてお答えできます。場所への移動もできます。',
+      '航空機、地震、火災のほか、飲食店やホテル探し、経路案内、場所への移動ができます。',
   },
 };
 
@@ -138,7 +160,7 @@ function describeFacts(facts, words) {
     const name = spot && [spot.area, spot.country].filter(Boolean).join(', ');
     return words.fires(facts, place) + (name ? words.fire(name) : '');
   }
-  return words.place(facts);
+  return (words[facts.kind] ?? words.place)(facts);
 }
 
 /** A correct, plain answer made only from data. */

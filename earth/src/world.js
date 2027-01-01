@@ -1,0 +1,284 @@
+/**
+ * The Earth model: one continuous 3D surface from space down to the street.
+ *
+ * Google's Photorealistic 3D Tiles are the whole planet, not only its cities,
+ * so nothing is swapped on the way down. The real night, with its city lights,
+ * is painted on the same surface from afar and fades into daylight on approach.
+ *
+ * Google allows a limited number of openings a month. When it refuses, a plain
+ * globe with Esri imagery takes its place, and the page says so.
+ */
+import * as Cesium from 'cesium';
+import { createEsriImagery } from '../../src/maps/imagery.js';
+import { createGoogleIonTileset } from '../../src/maps/google3d.js';
+
+const MB = 1024 * 1024;
+const { clamp } = Cesium.Math;
+const textureUrl = (name) => `${import.meta.env.BASE_URL}textures/${name}.webp`;
+
+/** Night above this height is complete; below the second, it is day. */
+const NIGHT_FROM = 6_000_000;
+const DAY_UNDER = 1_200_000;
+
+/** Earthquakes and tsunami alerts the ground can show at once. */
+const EVENTS = 64;
+
+/*
+ * Waves are part of the ground, so they are there at every distance. Their
+ * length follows the camera: a wave of fixed size would be too small to see
+ * from space and too large to see from a street. They show where and how
+ * strong, not how far the ground really moved.
+ */
+const WAVES = `
+  vec2 wave(float metres, float reach, float phase) {
+    float long_ = clamp(u_view * 0.11, 90.0, 260000.0);
+    float fade = exp(-pow(metres / reach, 2.0) * 2.2);
+    return vec2(sin(6.2831853 * (metres / long_ - u_time * 0.55) + phase), fade);
+  }`;
+
+function createGroundShader() {
+  const empty = new Cesium.TextureUniform({
+    typedArray: new Float32Array(EVENTS * 2 * 4),
+    width: EVENTS,
+    height: 2,
+    pixelFormat: Cesium.PixelFormat.RGBA,
+    pixelDatatype: Cesium.PixelDatatype.FLOAT,
+    repeat: false,
+    minificationFilter: Cesium.TextureMinificationFilter.NEAREST,
+    magnificationFilter: Cesium.TextureMagnificationFilter.NEAREST,
+  });
+  const { UniformType } = Cesium;
+  return new Cesium.CustomShader({
+    lightingModel: Cesium.LightingModel.UNLIT,
+    uniforms: {
+      u_lights: {
+        type: UniformType.SAMPLER_2D,
+        value: new Cesium.TextureUniform({ url: textureUrl('night') }),
+      },
+      u_events: { type: UniformType.SAMPLER_2D, value: empty },
+      u_count: { type: UniformType.INT, value: 0 },
+      u_night: { type: UniformType.FLOAT, value: 1 },
+      u_view: { type: UniformType.FLOAT, value: 1e7 },
+      u_time: { type: UniformType.FLOAT, value: 0 },
+    },
+    vertexShaderText: `
+      ${WAVES}
+      void vertexMain(VertexInput vsInput, inout czm_modelVertexOutput vsOutput) {
+        if (u_count == 0) return;
+        vec3 p = vsOutput.positionMC;
+        vec3 up = p - (czm_inverseModel * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+        vec3 n = normalize(mat3(czm_model) * up);
+        float lift = 0.0;
+        for (int i = 0; i < ${EVENTS}; i++) {
+          if (i >= u_count) break;
+          vec4 where = texelFetch(u_events, ivec2(i, 0), 0);
+          vec4 what = texelFetch(u_events, ivec2(i, 1), 0);
+          float metres = length(n - where.xyz) * 6371000.0;
+          float reach = max(what.x * 3.0, u_view * 0.3);
+          if (what.y <= 0.0 || metres > reach * 1.8) continue;
+          vec2 w = wave(metres, reach, 0.0);
+          lift += w.x * w.y * what.y * clamp(u_view * 0.006, 1.5, 22000.0);
+        }
+        vsOutput.positionMC = p + normalize(up) * lift;
+      }`,
+    fragmentShaderText: `
+      ${WAVES}
+      void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
+        vec3 p = fsInput.attributes.positionWC;
+        vec3 n = normalize(p);
+        float night = u_night * (1.0 - smoothstep(-0.12, 0.12, dot(n, czm_sunDirectionWC)));
+        if (night > 0.0) {
+          // Maps use the slope of the ground; the planet is slightly flattened.
+          float lat = atan(p.z / 0.99330562, length(p.xy));
+          vec2 uv = vec2(atan(p.y, p.x) / 6.28318531 + 0.5, lat / 3.14159265 + 0.5);
+          vec3 lights = textureLod(u_lights, uv, 0.0).rgb;
+          vec3 dark = material.diffuse * 0.05 + lights * lights * 1.9;
+          material.diffuse = mix(material.diffuse, dark, night);
+        }
+        for (int i = 0; i < ${EVENTS}; i++) {
+          if (i >= u_count) break;
+          vec4 where = texelFetch(u_events, ivec2(i, 0), 0);
+          vec4 what = texelFetch(u_events, ivec2(i, 1), 0);
+          float metres = length(n - where.xyz) * 6371000.0;
+          float reach = max(what.x, u_view * (0.012 + 0.03 * where.w));
+          float far = what.y > 0.0 ? max(what.x * 3.0, u_view * 0.3) : reach;
+          if (metres > far * 1.8) continue;
+          vec2 w = wave(metres, far, 0.0);
+          float crest = pow(max(0.0, w.x), 4.0) * step(0.001, what.y);
+          float ring = smoothstep(0.10, 0.0, abs(metres / reach - 1.0) - 0.02);
+          float heart = smoothstep(0.16, 0.06, metres / reach);
+          vec3 tint = what.z > 0.5 ? vec3(0.45, 0.85, 1.0) : vec3(1.0, 0.68, 0.24);
+          float glow = clamp(crest * w.y * (0.9 - 0.25 * what.z) + (ring * 0.8 + heart + 0.13 * step(metres, reach)) * (1.0 - what.z), 0.0, 1.0);
+          material.diffuse = mix(material.diffuse, tint, glow * (0.45 + 0.55 * where.w));
+        }
+      }`,
+  });
+}
+
+/** Metres from the centre within which people usually feel it, roughly. */
+const feltWithin = (magnitude) => 1000 * 10 ** (0.45 * magnitude - 0.4);
+
+async function createGoogleWorld(scene, quality) {
+  const tileset = await createGoogleIonTileset(
+    Cesium,
+    import.meta.env.CESIUM_ION_TOKEN,
+  );
+  // Pieces already seen stay ready, so going back up is instant.
+  tileset.cacheBytes = 512 * MB;
+  tileset.maximumCacheOverflowBytes = 256 * MB;
+  tileset.maximumScreenSpaceError = quality.error;
+  // Load what is in front first, and never throw a half-finished view away.
+  tileset.cullRequestsWhileMoving = false;
+  tileset.preloadFlightDestinations = true;
+  tileset.preferLeaves = false;
+  tileset.foveatedScreenSpaceError = true;
+  tileset.foveatedTimeDelay = 0;
+  tileset.dynamicScreenSpaceError = true;
+  // Both of these read data back from the GPU while the camera moves, which
+  // stops everything until it has caught up. Together they took 9.6 seconds of
+  // a 15-second dive. The pictures already contain their light, and the camera
+  // keeps its own distance from the ground (see rig.js).
+  tileset.environmentMapManager.enabled = false;
+  tileset.enableCollision = false;
+  Cesium.RequestScheduler.maximumRequests = 64;
+  Cesium.RequestScheduler.requestsByServer['tile.googleapis.com:443'] =
+    quality.downloads;
+  const shader = createGroundShader();
+  let events = [];
+  let shownKey = null;
+  /**
+   * Every pixel of the ground looks at every event it is given, so it is given
+   * only those this side of the horizon.
+   */
+  function sendEvents() {
+    const { positionWC, positionCartographic } = scene.camera;
+    const here = Cesium.Cartesian3.normalize(
+      positionWC,
+      new Cesium.Cartesian3(),
+    );
+    const height = Math.max(1, positionCartographic.height);
+    const horizon = Math.acos(6_371_000 / (6_371_000 + height));
+    const near = events
+      .filter(
+        ({ at, reach, moving }) =>
+          Math.acos(clamp(Cesium.Cartesian3.dot(at, here), -1, 1)) <
+          horizon +
+            Math.max(reach * (moving ? 6 : 1.2), height * 0.1) / 6_371_000,
+      )
+      .slice(0, EVENTS);
+    const key = near
+      .map(({ lat, lon, moving }) => `${lat},${lon},${!!moving}`)
+      .join();
+    if (key === shownKey) return;
+    shownKey = key;
+    const data = new Float32Array(EVENTS * 2 * 4);
+    near.forEach((event, i) => {
+      const weight = clamp((event.magnitude - 2) / 5, 0.12, 1);
+      data.set([event.at.x, event.at.y, event.at.z, weight], i * 4);
+      data.set(
+        [
+          event.reach,
+          event.moving ? 0.5 + weight * 0.5 : 0,
+          event.sea ? 1 : 0,
+          0,
+        ],
+        (EVENTS + i) * 4,
+      );
+    });
+    if (near.length)
+      shader.setUniform(
+        'u_events',
+        new Cesium.TextureUniform({
+          typedArray: data,
+          width: EVENTS,
+          height: 2,
+          pixelFormat: Cesium.PixelFormat.RGBA,
+          pixelDatatype: Cesium.PixelDatatype.FLOAT,
+          repeat: false,
+          minificationFilter: Cesium.TextureMinificationFilter.NEAREST,
+          magnificationFilter: Cesium.TextureMagnificationFilter.NEAREST,
+        }),
+      );
+    shader.setUniform('u_count', near.length);
+  }
+  tileset.customShader = shader;
+  scene.primitives.add(tileset, 0);
+  return {
+    kind: 'google',
+    tileset,
+    onHeight(height) {
+      const night = Cesium.Math.clamp(
+        (height - DAY_UNDER) / (NIGHT_FROM - DAY_UNDER),
+        0,
+        1,
+      );
+      shader.setUniform('u_night', night * night * (3 - 2 * night));
+      sendEvents();
+    },
+    /** How far the camera is from what it looks at, and the time for waves. */
+    setView(range, seconds) {
+      shader.setUniform('u_view', range);
+      shader.setUniform('u_time', seconds);
+    },
+    /** Earthquakes, and tsunami alerts with `sea: true`. `moving` ones swell. */
+    setEvents(list) {
+      events = list.map((event) => ({
+        ...event,
+        at: Cesium.Cartesian3.normalize(
+          Cesium.Cartesian3.fromDegrees(event.lon, event.lat),
+          new Cesium.Cartesian3(),
+        ),
+        reach: event.sea ? 900_000 : feltWithin(event.magnitude) * 0.25,
+      }));
+      shownKey = null;
+      sendEvents();
+    },
+  };
+}
+
+async function createPlainWorld(scene) {
+  const { globe } = scene;
+  globe.show = true;
+  globe.baseColor = Cesium.Color.fromCssColorString('#0a1017');
+  globe.showGroundAtmosphere = false;
+  globe.imageryLayers.addImageryProvider(
+    await Cesium.SingleTileImageryProvider.fromUrl(textureUrl('day')),
+  );
+  let detail = null;
+  return {
+    kind: 'plain',
+    tileset: null,
+    setView() {},
+    setEvents() {},
+    onHeight(height) {
+      if (height > 2_600_000 || detail) return;
+      detail = createEsriImagery().then(
+        (provider) => globe.imageryLayers.addImageryProvider(provider),
+        (error) => console.warn('[globe] imagery:', error?.message || error),
+      );
+    },
+  };
+}
+
+/** Resolves once the first view of the planet can be drawn. */
+export async function createWorld(scene, quality) {
+  scene.globe.show = false;
+  try {
+    const world = await createGoogleWorld(scene, quality);
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(
+        () => reject(new Error('first view took over 20 s')),
+        20_000,
+      );
+      world.tileset.initialTilesLoaded.addEventListener(() => {
+        clearTimeout(timer);
+        resolve();
+      });
+      scene.requestRender();
+    });
+    return world;
+  } catch (error) {
+    console.warn('[globe] Google 3D:', error?.message || error);
+    return createPlainWorld(scene);
+  }
+}

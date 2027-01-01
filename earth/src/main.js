@@ -4,12 +4,15 @@
  */
 import { createColumn } from './column.js';
 import { askEarth } from './ask.js';
+import { asReports } from './reports.js';
 import { TEXT, chooseLanguage, saveLanguage, speechLocale } from './strings.js';
 
 const $ = (id) => document.getElementById(id);
 const lang = chooseLanguage();
 const t = TEXT[lang];
 const NEAR_KM = 100;
+/** `?demo=tsunami` shows the waves without a real alert, marked as a demo. */
+const demo = new URLSearchParams(location.search).get('demo');
 const FLIGHTS_BELOW = 1_500_000;
 // The feed allows few requests a day; aircraft glide on between updates.
 const FLIGHT_SECONDS = 60;
@@ -39,10 +42,15 @@ const getJson = async (path) => {
 
 let globe = null;
 let markers = null;
+let actors = null;
+let sights = null;
 let world = null;
 let pinned = null;
+let me = null;
+let focusQuake = null;
 let noticeTimer;
-const visible = { flights: true, quakes: true, fires: true };
+const base = { flights: true, quakes: true, fires: true };
+const status = {};
 
 function notice(text, seconds = 5) {
   clearTimeout(noticeTimer);
@@ -59,20 +67,19 @@ function notice(text, seconds = 5) {
 function placePin() {
   const pin = $('pin');
   if (!pinned || !markers) return void (pin.hidden = true);
-  const craft = pinned.id && markers.find(pinned.id);
-  const point = craft ? { ...craft, ...markers.glide(craft) } : pinned;
-  const at = markers.onScreen(point);
+  const live = pinned.id && actors.find(pinned.id);
+  const at = markers.onScreen(live || pinned);
   pin.hidden = !at;
   if (!at) return;
   const room = $('map').clientWidth - pin.offsetWidth - 12;
-  const x = at.x + 14 <= room ? at.x + 14 : at.x - 14 - pin.offsetWidth;
-  pin.style.transform = `translate(${Math.max(12, x)}px, ${at.y - 46}px)`;
+  const x = at.x + 20 <= room ? at.x + 20 : at.x - 20 - pin.offsetWidth;
+  pin.style.transform = `translate(${Math.max(12, x)}px, ${at.y - 50}px)`;
 }
 
 function pinTo(target) {
   pinned = target;
   $('pin').textContent = target?.label ?? '';
-  markers?.choose(target?.id ?? null);
+  actors?.choose(target?.id ?? null);
   placePin();
 }
 
@@ -86,7 +93,7 @@ const far = (a, b) =>
   Math.abs(a.lat - b.lat) > 1.2 || Math.abs(a.lon - b.lon) > 1.5;
 
 async function loadFlights(near, { force = false } = {}) {
-  if (!markers || flightsBusy) return;
+  if (!actors || flightsBusy) return;
   const fresh = Date.now() - flightsAt < FLIGHT_SECONDS * 1000;
   if (!force && fresh && flightsFor && !far(flightsFor, near)) return;
   flightsBusy = true;
@@ -95,10 +102,14 @@ async function loadFlights(near, { force = false } = {}) {
       `/api/earth/flights?lat=${near.lat.toFixed(1)}&lon=${near.lon.toFixed(1)}`,
     );
     flightsFor = near;
-    markers.setFlights(feed);
-    if (pinned?.id) markers.choose(pinned.id);
+    actors.setFleet('flights', asReports(feed.aircraft), feed.at, {
+      color: '#f3f0ea',
+      kind: 'flight',
+    });
+    setStatus('flights', 'on', feed.aircraft.length);
   } catch (error) {
     console.warn('[earth] flights:', error?.message || error);
+    setStatus('flights', 'failed');
     notice(t.flightsDown);
   } finally {
     flightsAt = Date.now();
@@ -107,54 +118,228 @@ async function loadFlights(near, { force = false } = {}) {
 }
 
 function keepFlights() {
-  if (!globe || !visible.flights || document.hidden) return;
+  if (!globe || !base.flights || document.hidden) return;
   if (globe.height() < FLIGHTS_BELOW) void loadFlights(globe.center());
+  else if (!actors.has('flights')) setStatus('flights', 'closer');
+}
+
+/* ---- earthquakes and tsunami alerts, as part of the ground ---- */
+
+function showQuakes() {
+  if (!globe) return;
+  const same = (quake) =>
+    focusQuake &&
+    Math.abs(quake.lat - focusQuake.lat) < 0.02 &&
+    Math.abs(quake.lon - focusQuake.lon) < 0.02;
+  const quakes = base.quakes ? (world?.quakes?.list ?? []) : [];
+  const alerts = world?.tsunamis ?? [];
+  globe.world.setEvents([
+    ...alerts.map((alert) => ({
+      ...alert,
+      magnitude: 7,
+      sea: true,
+      moving: true,
+    })),
+    ...(focusQuake ? [{ ...focusQuake, moving: true }] : []),
+    ...quakes.filter((quake) => !same(quake)),
+  ]);
+  globe.rig.setRipple(Boolean(focusQuake || alerts.length));
+}
+
+function visitQuake(quake) {
+  focusQuake = quake;
+  showQuakes();
+  pinTo(column.showPicked({ kind: 'quake', quake }));
+  void globe?.goTo({
+    lat: quake.lat,
+    lon: quake.lon,
+    radiusKm: 260,
+    tilt: true,
+  });
+}
+
+/** The ground itself cannot be clicked, so look for the nearest quake. */
+function quakeNear(point) {
+  if (!point || !base.quakes) return null;
+  const reach = Math.max(25, (globe.rig.looking().range / 1000) * 0.03);
+  const close = (world?.quakes?.list ?? [])
+    .map((quake) => ({
+      quake,
+      km: Math.hypot(
+        (quake.lat - point.lat) * 111.2,
+        (quake.lon - point.lon) * 111.2 * Math.cos((point.lat * Math.PI) / 180),
+      ),
+    }))
+    .sort((a, b) => a.km - b.km)[0];
+  return close && close.km < reach ? close.quake : null;
 }
 
 /* ---- what the column can do to the globe ---- */
 
-function goTo(target, { id, label, radiusKm = 400 } = {}) {
+function goTo(target, { id, label, radiusKm = 400, close } = {}) {
   if (!globe) return;
-  globe.goTo({ ...target, radiusKm });
+  void globe.goTo({ ...target, radiusKm, close }).then(() => markers.settle());
   pinTo(label ? { ...target, id, label } : null);
+}
+
+async function ride(id) {
+  const get = () => actors?.find(id);
+  if (!get()) {
+    const craft = pinned?.id === id ? pinned : null;
+    if (craft) await loadFlights(craft, { force: true });
+  }
+  if (!get()) return notice(t.flightsDown);
+  pinTo({ ...get(), id, label: actors.nameOf(id) ?? t.unknownCraft });
+  $('leave').hidden = false;
+  const ship = get().kind === 'ship';
+  await globe.rig.follow(get, ship ? { range: 420, pitch: -16 } : undefined);
+}
+
+async function watchLaunch(launch) {
+  await globe.goTo({
+    lat: launch.lat,
+    lon: launch.lon,
+    radiusKm: 0.35,
+    close: true,
+  });
+  const done = actors.rocket.launch(launch.id);
+  const { rocket } = actors;
+  // Its place is known once the first picture of the flight is drawn.
+  setTimeout(() => {
+    void globe.rig.follow(() => rocket.flying?.spot, { range: 620, now: true });
+  }, 300);
+  await done;
+  globe.rig.release();
+}
+
+function setStatus(name, state, count) {
+  status[name] = { status: state, count };
+  column.updateLayer(name);
+}
+const layerState = (name) =>
+  name in base
+    ? { on: base[name], ...status[name] }
+    : { on: Boolean(sights?.isOn(name)), ...status[name] };
+
+function setLayer(name, on) {
+  if (!globe) return;
+  if (name in base) {
+    base[name] = on;
+    if (name === 'fires') markers.showFires(on);
+    if (name === 'quakes') showQuakes();
+    if (name === 'flights') {
+      actors.show('flights', on);
+      if (on) keepFlights();
+    }
+  } else void sights.set(name, on);
+  column.updateLayer(name);
 }
 
 const column = createColumn({
   root: $('talk'),
   lang,
-  goTo,
-  ask,
-  back: () => {
-    pinTo(null);
-    if (world && markers) showWorld();
+  act: {
+    goTo,
+    ask,
+    ride,
+    setLayer,
+    layer: layerState,
+    quake: visitQuake,
+    launch: watchLaunch,
+    routeTo,
+    back() {
+      pinTo(null);
+      focusQuake = null;
+      markers?.setPlaces([]);
+      void markers?.setRoute(null);
+      if (world) showWorld();
+    },
   },
 });
 
 function showWorld() {
-  if (world.quakes) markers.setQuakes(world.quakes.list);
+  if (!markers) return;
+  showQuakes();
   if (world.fires) markers.setFires(world.fires.cells);
+  setStatus('quakes', 'on', world.quakes?.list.length ?? 0);
+  setStatus('fires', 'on', world.fires?.cells.length ?? 0);
 }
 
 /** Draw what a lookup found and bring it into view. */
 function showFound({ facts, map }) {
   if (!map || !markers) return;
-  if (map.quakes) markers.setQuakes(map.quakes);
-  if (map.fires) markers.setFires(map.fires);
-  if (map.layer) setLayer(map.layer, true);
+  if (map.switch) return setLayer(map.switch.layer, map.switch.on);
   const label = column.labelFor(facts, 0);
+  if (facts.kind === 'earthquakes' && map.focus) {
+    const [first] = facts.earthquakes;
+    focusQuake = { ...first, magnitude: first.magnitude };
+    showQuakes();
+  }
+  if (map.fires) markers.setFires(map.fires);
+  if (map.layer && !base[map.layer]) setLayer(map.layer, true);
   if (map.layer === 'flights')
     void loadFlights({ lat: map.lat, lon: map.lon }, { force: true });
-  goTo(map, {
-    id: map.focus?.id,
-    label: map.focus && label,
-    radiusKm: map.radiusKm,
+  markers.setPlaces(map.spots ? map.items : []);
+  if (facts.kind === 'route') {
+    void markers.setRoute(map.line);
+    markers.setPlaces(map.ends);
+  }
+  void globe.goTo(map).then(() => markers.settle());
+  pinTo(map.focus ? { ...map.focus, label } : null);
+}
+
+/* ---- where the visitor is ---- */
+
+/** Ask the browser once; resolves to a point, or null with a notice shown. */
+function locate() {
+  if (!navigator.geolocation) {
+    notice(t.locateFailed);
+    return Promise.resolve(null);
+  }
+  notice(t.locating, 0);
+  return new Promise((resolve) => {
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        notice('');
+        me = {
+          lat: coords.latitude,
+          lon: coords.longitude,
+          accuracy: Math.max(1, Math.round(coords.accuracy)),
+        };
+        markers?.setMe(me);
+        resolve(me);
+      },
+      (error) => {
+        console.warn('[earth] location:', error.code, error.message);
+        notice(error.code === 1 ? t.locateDenied : t.locateFailed, 9);
+        resolve(null);
+      },
+      { enableHighAccuracy: true, timeout: 15_000, maximumAge: 60_000 },
+    );
   });
-  if (map.focus) pinTo({ ...map.focus, label });
+}
+
+async function goToMe() {
+  const point = await locate();
+  if (!point) return;
+  goTo(point, {
+    label: t.meLabel(point.accuracy),
+    radiusKm: Math.max(0.35, (point.accuracy / 1000) * 2),
+    close: true,
+  });
+}
+
+async function routeTo(name, spot) {
+  if (!me && !(await locate())) return;
+  known.push({ question: name, answer: name, places: [{ name, ...spot }] });
+  void ask(t.routeTo(name));
 }
 
 /* ---- asking ---- */
 
 let current = null;
+/** The last exchanges, so the next question can build on them. */
+const known = [];
 
 async function ask(question) {
   const clean = question.trim();
@@ -167,14 +352,21 @@ async function ask(question) {
   let focused = false;
   try {
     await askEarth(
-      { question: clean, lang, view: globe?.center() ?? { lat: 20, lon: 0 } },
+      {
+        question: clean,
+        lang,
+        view: globe?.center() ?? { lat: 20, lon: 0 },
+        me: me && { lat: me.lat, lon: me.lon },
+        before: known.slice(-2),
+      },
       (event) => {
         if (controller !== current) return;
         if (event.type === 'looking') view.looking(event);
         if (event.type === 'found') {
           view.found(event);
           // A plain "go there" must not pull the view off the real finding.
-          if (event.map?.focus || !focused) showFound(event);
+          if (event.map?.focus || event.map?.switch || !focused)
+            showFound(event);
           focused ||= Boolean(event.map?.focus);
         }
         if (event.type === 'names') {
@@ -187,6 +379,9 @@ async function ask(question) {
       },
       controller.signal,
     );
+    const memory = view.memory();
+    if (memory.answer) known.push(memory);
+    while (known.length > 2) known.shift();
   } catch (error) {
     if (controller.signal.aborted) return;
     console.warn('[earth] ask:', error?.message || error);
@@ -230,26 +425,14 @@ if (Speech) {
   };
 }
 
-/* ---- layers and controls ---- */
+/* ---- controls ---- */
 
-function setLayer(layer, on) {
-  visible[layer] = on;
-  markers?.show(layer, on);
-  document
-    .querySelector(`[data-layer="${layer}"]`)
-    .setAttribute('aria-pressed', String(on));
-}
-
-for (const button of document.querySelectorAll('[data-layer]')) {
-  const { layer } = button.dataset;
-  setLayer(layer, true);
-  button.onclick = () => {
-    setLayer(layer, !visible[layer]);
-    if (layer !== 'flights' || !visible.flights || !globe) return;
-    if (globe.height() >= FLIGHTS_BELOW) notice(t.zoomForFlights);
-    else keepFlights();
-  };
-}
+$('layers').onclick = () => column.showLayers();
+$('me').onclick = () => void goToMe();
+$('leave').onclick = () => {
+  globe?.rig.release();
+  actors?.rocket.end();
+};
 
 /* ---- start ---- */
 
@@ -261,6 +444,16 @@ const now = getJson(`/api/earth/now?lang=${lang}`).then(
     for (const quake of result.quakes?.list ?? [])
       quake.name = named.get(quake.url);
     column.setWorld(result);
+    if (demo === 'tsunami')
+      world.tsunamis = [
+        {
+          lat: 38.1,
+          lon: 143.4,
+          time: Date.now(),
+          level: 'watch',
+          place: 'DEMO',
+        },
+      ];
     if (markers) showWorld();
   },
   (error) => {
@@ -298,59 +491,69 @@ async function startGlobe() {
   const base = `${import.meta.env.BASE_URL}cesium/`;
   window.CESIUM_BASE_URL = base;
   await loadScript(`${base}Cesium.js`);
-  const [{ createGlobe }, { createMarkers }] = await Promise.all([
-    import('./globe.js'),
-    import('./markers.js'),
-  ]);
+  const [{ createGlobe }, { createMarkers }, { createActors }] =
+    await Promise.all([
+      import('./globe.js'),
+      import('./markers.js'),
+      import('./actors.js'),
+    ]);
   globe = await createGlobe({
     container: $('globe'),
     creditContainer: $('credits'),
-    onMove: ({ cityPossible }) => {
-      $('city').hidden = !cityPossible;
-    },
   });
   globe.scene.renderError.addEventListener((_, error) => {
     console.error('[earth] drawing stopped:', error);
     notice(t.globeFailed, 0);
   });
   markers = createMarkers(globe);
-  for (const layer of Object.keys(visible)) markers.show(layer, visible[layer]);
-  globe.scene.postRender.addEventListener(placePin);
+  actors = createActors(globe);
+  const { createSights } = await import('./sights.js');
+  sights = createSights({ globe, actors, lang, onStatus: setStatus });
+  globe.scene.postRender.addEventListener(() => {
+    placePin();
+    const riding = globe.rig.chasing || Boolean(actors.rocket.flying);
+    if ($('leave').hidden === riding) $('leave').hidden = !riding;
+  });
   globe.scene.camera.moveEnd.addEventListener(keepFlights);
   setInterval(keepFlights, FLIGHT_SECONDS * 1000);
   if (world) showWorld();
+  if (me) markers.setMe(me);
 
   const canvas = globe.widget.canvas;
   let down = null;
   canvas.addEventListener('pointerdown', (e) => {
-    down = [e.offsetX, e.offsetY];
+    down = e.button === 0 ? [e.offsetX, e.offsetY] : null;
   });
   canvas.addEventListener('pointerup', (e) => {
     if (!down || Math.hypot(e.offsetX - down[0], e.offsetY - down[1]) > 6)
       return;
-    const hit = markers.pick({ x: e.offsetX, y: e.offsetY });
-    if (!hit) return;
+    const at = { x: e.offsetX, y: e.offsetY };
+    const hit = markers.pick(at);
+    const quake = hit ? null : quakeNear(markers.under(at));
+    if (quake) return visitQuake(quake);
+    if (!hit || hit.kind === 'place' || hit.kind === 'me') return;
     current?.abort();
-    pinTo(column.showPicked(hit));
+    const target = column.showPicked(hit);
+    if (target !== undefined) pinTo(target);
   });
 
   $('home').onclick = () => {
     pinTo(null);
-    globe.home();
+    void globe.home();
   };
-  $('closer').onclick = () => globe.zoom(0.45);
-  $('farther').onclick = () => globe.zoom(2.2);
-  $('city').onclick = async () => {
-    notice(t.cityLoading, 0);
-    try {
-      await globe.showBuildings();
-      notice('');
-    } catch (error) {
-      console.warn('[earth] buildings:', error?.message || error);
-      notice(t.cityFailed);
-    }
-  };
+  $('closer').onclick = () => void globe.zoom(0.4);
+  $('farther').onclick = () => void globe.zoom(2.5);
+  if (globe.world.kind === 'plain') notice(t.cityFailed, 12);
+  // Links shared from the old cockpit still open the same place.
+  const old = new URLSearchParams(location.hash.slice(1));
+  if (old.get('v') && Number.isFinite(parseFloat(old.get('lat'))))
+    goTo(
+      { lat: Number(old.get('lat')), lon: Number(old.get('lon')) },
+      { radiusKm: Math.max(0.5, Number(old.get('alt')) / 2000), close: true },
+    );
   document.body.dataset.globe = 'ready';
+  // For the browser tests only.
+  window.__earth = Object.assign(globe, { actors, markers, sights });
 }
 
 // Let the words reach the screen before the heavy script starts.

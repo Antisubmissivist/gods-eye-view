@@ -9,7 +9,7 @@
     <title>God's Eye: ask the Earth</title>
     <meta
       name="description"
-      content="Ask a question and watch the globe answer it: aircraft in the air, earthquakes and fires, from live public data, in English, Chinese and Japanese."
+      content="One continuous 3D Earth from space to the street. Ask what is flying, shaking or burning, where to eat or stay, and how to get there."
     />
     <meta name="theme-color" content="#05070a" />
     <link rel="canonical" href="https://antist.ai/gods-eye/" />
@@ -18,20 +18,13 @@
     <meta property="og:title" content="God's Eye: ask the Earth" />
     <meta
       property="og:description"
-      content="Aircraft, earthquakes and fires, live. Ask, and the globe answers."
+      content="One continuous 3D Earth, from space to the street. Ask, and it answers."
     />
     <meta
       property="og:image"
       content="https://antist.ai/gods-eye/preview.jpg"
     />
     <meta name="twitter:card" content="summary_large_image" />
-    <script>
-      // Links shared from the classic cockpit keep opening the exact view.
-      if (location.hash.startsWith('#v='))
-        location.replace(
-          '/gods-eye/classic/' + location.search + location.hash,
-        );
-    </script>
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link
       rel="preload"
@@ -82,7 +75,6 @@
           </button>
         </form>
         <footer>
-          <a href="/gods-eye/classic/" data-text="classic"></a>
           <a
             href="https://github.com/bilawalsidhu/gods-eye-view"
             data-text="engine"
@@ -92,17 +84,29 @@
       <section class="map" id="map" data-label="map">
         <div id="globe"></div>
         <div class="pin" id="pin" hidden></div>
-        <div class="layers" role="group" data-label="layers">
-          <button
-            type="button"
-            data-layer="flights"
-            data-text="flights"
-          ></button>
-          <button type="button" data-layer="quakes" data-text="quakes"></button>
-          <button type="button" data-layer="fires" data-text="fires"></button>
-        </div>
+        <button type="button" class="layers" id="layers">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="m12 4 8.5 4.5L12 13 3.5 8.5zM4 13l8 4.3L20 13M4 17l8 4.3L20 17"
+            />
+          </svg>
+          <span data-text="layersButton"></span>
+        </button>
+        <button
+          type="button"
+          class="leave"
+          id="leave"
+          hidden
+          data-text="leave"
+        ></button>
         <div class="controls">
-          <button type="button" id="city" hidden data-text="city"></button>
+          <button type="button" id="me" data-label="myPlace">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="6.5" />
+              <circle cx="12" cy="12" r="1.5" />
+              <path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3" />
+            </svg>
+          </button>
           <button type="button" id="home" data-label="home">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <circle cx="12" cy="12" r="8.5" />

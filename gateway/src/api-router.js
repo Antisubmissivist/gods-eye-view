@@ -191,8 +191,8 @@ export async function handleApiRequest(request, env, ctx) {
   }
 
   if (pathname.startsWith('/api/earth/')) {
-    return handleEarth(request, env, ctx, (path) =>
-      handleApiRequest(new Request(url.origin + path), env, ctx),
+    return handleEarth(request, env, ctx, (path, init) =>
+      handleApiRequest(new Request(url.origin + path, init), env, ctx),
     );
   }
 

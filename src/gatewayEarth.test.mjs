@@ -11,7 +11,16 @@ import {
   aircraftNear,
   routeFits,
 } from '../gateway/src/earth/flights.js';
-import { fireBox } from '../gateway/src/earth/tools.js';
+import { fireBox, runTool } from '../gateway/src/earth/tools.js';
+import {
+  shipFromMessage,
+  tsunamiFromBulletin,
+} from '../gateway/src/earth/feeds.js';
+import {
+  bookingLinks,
+  placeFromElement,
+  placeQuery,
+} from '../gateway/src/earth/life.js';
 import {
   keepsSides,
   splitPlace,
@@ -300,4 +309,78 @@ test('a translation that loses a direction is not shown', async () => {
   const lossy = async () => ({ response: '["日本本州海岸附近"]' });
   const keep = (names, compute) => compute(names);
   assert.deepEqual(await translatePlaces([coast], 'zh', lossy, keep), [coast]);
+});
+
+test('a tsunami is only shown for a real, recent alert', () => {
+  const bulletin = (category, updated) =>
+    `<feed><entry><title>OFF X</title><updated>${updated}</updated><geo:lat>10.5</geo:lat><geo:long>-140</geo:long><summary><strong>Category:</strong> ${category}<br/></summary></entry></feed>`;
+  const now = Date.parse('2027-01-01T12:00:00Z');
+  const recent = '2027-01-01T10:00:00Z';
+  assert.equal(tsunamiFromBulletin(bulletin('Information', recent), now), null);
+  assert.equal(
+    tsunamiFromBulletin(bulletin('Warning', '2026-12-25T10:00:00Z'), now),
+    null,
+  );
+  const alert = tsunamiFromBulletin(bulletin('Warning', recent), now);
+  assert.deepEqual(
+    [alert.level, alert.lat, alert.lon],
+    ['warning', 10.5, -140],
+  );
+  assert.throws(() => tsunamiFromBulletin('<html>busy</html>', now));
+});
+
+test('ships without a position or speed are handled', () => {
+  const message = (PositionReport) => ({
+    MetaData: { MMSI: 1, ShipName: 'EVER ' },
+    Message: { PositionReport },
+  });
+  const ship = shipFromMessage(
+    message({ Latitude: 1, Longitude: 2, Sog: 102.3, Cog: 360 }),
+  );
+  assert.deepEqual([ship.name, ship.knots, ship.heading], ['EVER', null, null]);
+  assert.equal(
+    shipFromMessage(message({ Latitude: 91, Longitude: 181 })),
+    null,
+  );
+});
+
+test('booking links carry valid dates and never an unsafe address', () => {
+  const place = placeFromElement(
+    {
+      type: 'node',
+      id: 1,
+      lat: 35,
+      lon: 139,
+      tags: { name: '宿', 'name:en': 'Inn', website: 'javascript:alert(1)' },
+    },
+    'en',
+  );
+  assert.equal(place.website, null);
+  const url = (stay) =>
+    bookingLinks(place, 'hotel', stay).find((l) => l.kind === 'rooms').url;
+  assert.match(
+    url({ checkIn: '2027-02-01', checkOut: '2027-02-03' }),
+    /checkin=2027-02-01&checkout=2027-02-03/,
+  );
+  assert.doesNotMatch(
+    url({ checkIn: '2027-02-03', checkOut: '2027-02-01' }),
+    /checkin/,
+  );
+});
+
+test('a wish becomes a safe part of the place query', () => {
+  const spot = { lat: 35.6586, lon: 139.7454 };
+  const query = placeQuery('restaurant', 'Sushi"];out; restaurant', spot, 800);
+  assert.match(query, /"cuisine"~"sushi\|out",i/);
+  assert.doesNotMatch(query, /"\];out/);
+  assert.equal(placeQuery('cafe', 'any', spot, 800).match(/nwr/g).length, 1);
+});
+
+test('"me" without a shared position says so instead of guessing', async (t) => {
+  const result = await runTool(
+    'find_places',
+    { category: 'cafe', place: 'me' },
+    context(t),
+  );
+  assert.match(result.facts.error, /own position/);
 });

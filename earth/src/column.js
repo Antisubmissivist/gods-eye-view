@@ -1,11 +1,14 @@
-/** The words beside the globe: what is happening now, or one answer. */
+/** The words beside the globe: now, one answer, one thing, or the layers. */
 import { TEXT, ago, clock } from './strings.js';
+import { LAYER_GROUPS } from './layers.js';
 
 const SOURCES = {
   flights: ['adsb.lol', 'https://www.adsb.lol'],
   earthquakes: ['USGS', 'https://earthquake.usgs.gov/earthquakes/map/'],
   fires: ['NASA FIRMS', 'https://firms.modaps.eosdis.nasa.gov/map/'],
   places: ['OpenStreetMap', 'https://www.openstreetmap.org/copyright'],
+  roads: ['OpenStreetMap', 'https://www.openstreetmap.org/copyright'],
+  ships: ['Digitraffic / AISStream', 'https://www.digitraffic.fi/en/marine/'],
 };
 
 /** Build elements without ever treating data as HTML. */
@@ -17,20 +20,33 @@ function el(tag, props = {}, ...children) {
     else if (key in node) node[key] = value;
     else node.setAttribute(key, value);
   }
-  node.append(...children.filter((child) => child !== null && child !== ''));
+  node.append(...children.filter((child) => child || child === 0));
   return node;
 }
+const webLink = (url) => (/^(https?:\/\/|tel:)/i.test(url || '') ? url : null);
 
-const spotName = (spot, t) =>
-  [spot?.area, spot?.country].filter(Boolean).join(' · ') || t.openSea;
-
-export function createColumn({ root, lang, goTo, ask, back }) {
+export function createColumn({ root, lang, act }) {
   const t = TEXT[lang];
   let world;
   let nearby = null;
-  let home = true;
+  let view = 'home';
+  let layerRows = null;
 
-  function row({ figure, title, detail, tone, onclick }) {
+  const outside = (href, text) =>
+    webLink(href) &&
+    el('a', { href: webLink(href), target: '_blank', rel: 'noopener' }, text);
+  const spotName = (spot) =>
+    [spot?.area, spot?.country].filter(Boolean).join(' · ') || t.openSea;
+  const button = (text, onclick, kind = 'plain') =>
+    el('button', { type: 'button', class: kind, onclick }, text);
+  const show = (name, ...children) => {
+    view = name;
+    layerRows = null;
+    root.replaceChildren(...children.filter(Boolean));
+    root.scrollTop = 0;
+  };
+
+  function row({ figure, title, detail, tone, onclick, extra }) {
     return el(
       'li',
       {},
@@ -45,6 +61,7 @@ export function createColumn({ root, lang, goTo, ask, back }) {
           el('span', {}, detail),
         ),
       ),
+      extra,
     );
   }
 
@@ -54,49 +71,63 @@ export function createColumn({ root, lang, goTo, ask, back }) {
       tone: 'amber',
       title: quake.name ?? quake.place,
       detail: t.quakeRow(quake),
-      onclick: () =>
-        goTo(quake, {
-          label: `${quake.magnitude.toFixed(1)}  ${quake.name ?? quake.place}`,
-          radiusKm: 700,
-        }),
+      onclick: () => act.quake(quake),
     });
-
   const fireRow = (spot) =>
     row({
       figure: el('i', { class: 'ember' }),
-      title: spotName(spot.place, t),
+      title: spotName(spot.place),
       detail: t.fireRow(spot),
       onclick: () =>
-        goTo(spot, { label: spotName(spot.place, t), radiusKm: 300 }),
+        act.goTo(spot, { label: spotName(spot.place), radiusKm: 300 }),
     });
+  const tsunamiRow = (alert) =>
+    row({
+      figure: '!',
+      tone: 'alarm',
+      title: `${t.tsunami[alert.level] ?? t.tsunami.threat} · ${alert.place}`,
+      detail: ago(alert.time, lang),
+      onclick: () => {
+        const label = t.tsunami[alert.level] ?? t.tsunami.threat;
+        detail(
+          label,
+          facts(`${alert.place} · ${ago(alert.time, lang)}`),
+          el(
+            'p',
+            { class: 'sources' },
+            t.waveNote,
+            ' ',
+            outside('https://www.tsunami.gov', t.details),
+          ),
+        );
+        act.goTo(alert, { label, radiusKm: 1500 });
+      },
+    });
+  const missing = (text) => el('li', { class: 'missing' }, text);
 
   function nowRows() {
     if (!world) return [el('li', { class: 'waiting', 'aria-hidden': 'true' })];
     return [
-      ...(nearby?.failed
-        ? [el('li', { class: 'missing' }, t.flightsDown)]
-        : nearby
-          ? [
-              row({
-                figure: String(nearby.count),
-                title: t.nearTitle,
-                detail: t.nearRow(nearby.radiusKm),
-                onclick: () => goTo(nearby, { radiusKm: nearby.radiusKm }),
-              }),
-            ]
-          : []),
+      ...(world.tsunamis ?? []).map(tsunamiRow),
+      nearby?.failed
+        ? missing(t.flightsDown)
+        : nearby &&
+          row({
+            figure: String(nearby.count),
+            title: t.nearTitle,
+            detail: t.nearRow(nearby.radiusKm),
+            onclick: () => act.goTo(nearby, { radiusKm: nearby.radiusKm }),
+          }),
       ...(world.quakes
         ? world.quakes.top.map(quakeRow)
-        : [el('li', { class: 'missing' }, t.quakesDown)]),
-      ...(world.fires
-        ? world.fires.top.map(fireRow)
-        : [el('li', { class: 'missing' }, t.firesDown)]),
-    ];
+        : [missing(t.quakesDown)]),
+      ...(world.fires ? world.fires.top.map(fireRow) : [missing(t.firesDown)]),
+    ].filter(Boolean);
   }
 
   function renderHome() {
-    home = true;
-    root.replaceChildren(
+    show(
+      'home',
       el('h1', {}, t.title),
       el('p', { class: 'intro' }, t.intro),
       el(
@@ -106,7 +137,7 @@ export function createColumn({ root, lang, goTo, ask, back }) {
           el(
             'li',
             {},
-            el('button', { type: 'button', onclick: () => ask(text) }, text),
+            button(text, () => act.ask(text)),
           ),
         ),
       ),
@@ -114,34 +145,49 @@ export function createColumn({ root, lang, goTo, ask, back }) {
       el('ul', { class: 'rows' }, ...nowRows()),
     );
   }
-
-  function goHome() {
-    renderHome();
-    back();
-  }
-
   const backButton = () =>
-    el('button', { type: 'button', class: 'back', onclick: goHome }, t.back);
+    button(
+      t.back,
+      () => {
+        renderHome();
+        act.back();
+      },
+      'back',
+    );
 
   function sourceLine(names, at) {
     const line = el('p', { class: 'sources' }, `${t.sources} `);
-    [...names].forEach((name, index) => {
+    const unique = new Map(
+      [...names]
+        .filter((n) => SOURCES[n])
+        .map((n) => [SOURCES[n][0], SOURCES[n][1]]),
+    );
+    if (!unique.size) return null;
+    [...unique].forEach(([label, href], index) => {
       if (index) line.append(', ');
-      const [label, href] = SOURCES[name];
-      line.append(el('a', { href, target: '_blank', rel: 'noopener' }, label));
+      line.append(outside(href, label));
     });
     line.append(` ${t.updated(clock(at, lang))}`);
     return line;
   }
+  const linkRow = (links, name, spot) => {
+    const items = (links ?? []).map(({ kind, url }) =>
+      outside(url, t.links[kind]),
+    );
+    if (spot)
+      items.push(button(t.goThere, () => act.routeTo(name, spot), 'inline'));
+    return items.some(Boolean) && el('div', { class: 'links' }, ...items);
+  };
 
   /** Rows for one lookup; each leads back to its place on the globe. */
   function factRows({ facts, map }) {
-    const visit = (index, radiusKm) => () =>
+    const visit = (index, radiusKm, close) => () =>
       map.items?.[index] &&
-      goTo(map.items[index], {
+      act.goTo(map.items[index], {
         id: map.items[index].id,
         label: labelFor(facts, index),
         radiusKm,
+        close,
       });
     if (facts.kind === 'flights')
       return facts.aircraft.map((craft, index) =>
@@ -153,7 +199,12 @@ export function createColumn({ root, lang, goTo, ask, back }) {
               ? t.routeUnknown
               : `${craft.from} → ${craft.to}`
           }`,
-          onclick: visit(index, 40),
+          onclick: visit(index, 12),
+          extra: el(
+            'div',
+            { class: 'links' },
+            button(t.ride, () => act.ride(map.items[index].id), 'inline'),
+          ),
         }),
       );
     if (facts.kind === 'earthquakes')
@@ -166,20 +217,49 @@ export function createColumn({ root, lang, goTo, ask, back }) {
             time: Date.parse(quake.time_utc),
             depthKm: quake.depth_km,
           }),
-          onclick: visit(index, 700),
+          onclick: () =>
+            act.quake({ ...quake, depthKm: quake.depth_km, name: quake.place }),
         }),
       );
     if (facts.kind === 'fires')
       return facts.strongest_spots.map((spot, index) =>
         row({
           figure: el('i', { class: 'ember' }),
-          title: spotName(spot, t),
+          title: spotName(spot),
           detail: t.fireRow({ detections: spot.detections_within_about_50_km }),
           onclick: visit(index, 300),
         }),
       );
+    if (facts.kind === 'places')
+      return facts.places.map((place, index) =>
+        row({
+          figure: String(index + 1),
+          tone: 'amber',
+          title: place.name,
+          detail: [t.metresAway(place.distance_m), t.openPlace(place)]
+            .filter(Boolean)
+            .join(' · '),
+          onclick: visit(index, 0.25, true),
+          extra: linkRow(map.items[index].links, place.name, map.items[index]),
+        }),
+      );
+    if (facts.kind === 'route')
+      return [
+        row({
+          figure: '',
+          title: `${t.modes[facts.mode]} · ${placeWord(facts.from)} → ${placeWord(facts.to)}`,
+          detail: facts.distance_km
+            ? `${t.routeSum(facts.distance_km, facts.usual_minutes)}\n${facts.main_roads
+                .map((road) => road.name)
+                .join(' → ')}`
+            : '',
+          extra: linkRow(map.links),
+        }),
+      ];
     return [];
   }
+
+  const placeWord = (name) => (/^(me|here)$/i.test(name) ? t.myPlace : name);
 
   function labelFor(facts, index) {
     if (facts.kind === 'flights')
@@ -190,18 +270,19 @@ export function createColumn({ root, lang, goTo, ask, back }) {
     }
     if (facts.kind === 'fires') {
       const spot = facts.strongest_spots[index];
-      return spot && spotName(spot, t);
+      return spot && spotName(spot);
     }
+    if (facts.kind === 'places') return facts.places[index]?.name;
     return facts.name ?? null;
   }
 
   function startAnswer(question) {
-    home = false;
     const status = el('p', { class: 'status' }, t.thinking);
     const text = el('p', { class: 'answer' });
     const list = el('ul', { class: 'rows' });
     const foot = el('div', { class: 'foot' });
-    root.replaceChildren(
+    show(
+      'answer',
       backButton(),
       el('p', { class: 'question' }, question),
       status,
@@ -209,17 +290,16 @@ export function createColumn({ root, lang, goTo, ask, back }) {
       list,
       foot,
     );
-    root.scrollTop = 0;
     const used = new Set();
     const shown = [];
     let at = Date.now();
     return {
       looking({ tool, place }) {
-        const named = /^(here|world)$/i.test(place ?? '') ? null : place;
+        const named = /^(here|world|me)$/i.test(place ?? '') ? null : place;
         status.textContent = t.looking[tool]?.(named) ?? t.thinking;
       },
       found(event) {
-        used.add(event.source);
+        if (event.source) used.add(event.source);
         at = event.at;
         const rows = factRows(event);
         shown.push({ event, rows });
@@ -236,7 +316,7 @@ export function createColumn({ root, lang, goTo, ask, back }) {
           if (quake) quake.place = name;
           if (spot) spot.area = name;
           const title = rows[index]?.querySelector('strong');
-          if (title) title.textContent = quake ? name : spotName(spot, t);
+          if (title) title.textContent = quake ? name : spotName(spot);
         });
         return { from, to: labelFor(event.facts, 0) };
       },
@@ -248,6 +328,7 @@ export function createColumn({ root, lang, goTo, ask, back }) {
           ...[
             sourceLine(used, at),
             used.has('flights') && el('p', {}, t.volunteers),
+            used.has('earthquakes') && el('p', {}, t.waveNote),
             el('p', {}, writtenBy === 'model' ? t.byModel : t.byData),
           ].filter(Boolean),
         );
@@ -256,19 +337,30 @@ export function createColumn({ root, lang, goTo, ask, back }) {
         status.textContent = t.errors[code] ?? t.errors.model;
         status.classList.add('failed');
       },
+      /** What to remember for the next question. */
+      memory: () => ({
+        question,
+        answer: text.textContent,
+        places: shown.flatMap(({ event }) =>
+          (event.facts.kind === 'places' ? event.map.items : []).map(
+            ({ name, lat, lon }) => ({ name, lat, lon }),
+          ),
+        ),
+      }),
     };
   }
 
+  const detail = (label, ...parts) =>
+    show('thing', backButton(), el('p', { class: 'answer' }, label), ...parts);
+  const facts = (text) => text && el('p', { class: 'facts' }, text);
+
   /** Something on the globe was clicked. Returns the label to pin there. */
   function showPicked(hit) {
-    home = false;
-    let label;
-    let parts;
-    if (hit.kind === 'flight') {
+    if (hit.kind === 'flight' || hit.kind === 'ship') {
       const { craft } = hit;
-      label = craft.callsign ?? t.unknownCraft;
+      const label = craft.callsign ?? craft.name ?? t.unknownCraft;
       const route = el('p', { class: 'route' });
-      if (craft.callsign)
+      if (hit.kind === 'flight' && craft.callsign)
         fetch(`/api/adsbdb/route/${encodeURIComponent(craft.callsign)}`)
           .then((response) => (response.ok ? response.json() : null))
           .then((found) => {
@@ -277,66 +369,187 @@ export function createColumn({ root, lang, goTo, ask, back }) {
           .catch(() => {
             route.textContent = t.routeUnknown;
           });
-      parts = [
-        el('p', { class: 'answer' }, label),
-        el(
-          'p',
-          { class: 'facts' },
-          craft.onGround
-            ? t.onGround
-            : t.craftRow({
-                altitude_m: craft.altitudeM,
-                speed_kmh: craft.speedKmh,
-              }),
+      const speed =
+        craft.speedKmh === null ? '' : `${Math.round(craft.speedKmh)} km/h`;
+      detail(
+        label,
+        facts(
+          hit.kind === 'ship'
+            ? [speed, craft.lengthM && `${craft.lengthM} m`]
+                .filter(Boolean)
+                .join(' · ')
+            : craft.onGround
+              ? t.onGround
+              : t.craftRow({
+                  altitude_m: craft.altitudeM,
+                  speed_kmh: craft.speedKmh,
+                }),
         ),
         route,
-        sourceLine(['flights'], hit.at),
-      ];
-      root.replaceChildren(backButton(), ...parts);
-      return { ...craft, label };
+        button(t.ride, () => act.ride(craft.id), 'action'),
+        sourceLine([hit.kind === 'ship' ? 'ships' : 'flights'], hit.at),
+      );
+      return { lat: craft.lat, lon: craft.lon, id: craft.id, label };
     }
     if (hit.kind === 'quake') {
       const { quake } = hit;
-      label = `${quake.magnitude.toFixed(1)}  ${quake.name ?? quake.place}`;
-      parts = [
-        el('p', { class: 'answer' }, label),
-        el('p', { class: 'facts' }, t.quakeRow(quake)),
+      const label = `${quake.magnitude.toFixed(1)}  ${quake.name ?? quake.place}`;
+      detail(
+        label,
+        facts(
+          t.quakeRow({
+            ...quake,
+            time: quake.time ?? Date.parse(quake.time_utc),
+          }),
+        ),
         el(
           'p',
           { class: 'sources' },
-          el(
-            'a',
-            { href: quake.url, target: '_blank', rel: 'noopener' },
-            t.details,
-          ),
+          t.waveNote,
+          ' ',
+          outside(quake.url, t.details),
         ),
-      ];
-      root.replaceChildren(backButton(), ...parts);
+      );
       return { lat: quake.lat, lon: quake.lon, label };
     }
-    label = t.fireRow({ detections: hit.count });
-    root.replaceChildren(
+    if (hit.kind === 'orbit') {
+      detail(hit.name, facts(`NORAD ${hit.satnum}`));
+      return null;
+    }
+    if (hit.kind === 'sight') return showSight(hit);
+    if (hit.kind === 'fire') {
+      const label = t.fireRow({ detections: hit.count });
+      detail(label, sourceLine(['fires'], world?.fires?.at ?? Date.now()));
+      return { lat: hit.lat, lon: hit.lon, label };
+    }
+    return undefined;
+  }
+
+  function showSight({ layer, item }) {
+    const parts = [
+      facts(
+        [t.names[layer], ...(item.lines ?? [])].filter(Boolean).join(' · '),
+      ),
+    ];
+    if (item.bikes !== undefined)
+      parts.push(facts(t.bikesFree(item.bikes, item.docks)));
+    if (item.picture) {
+      const frame = el('div', { class: 'picture' });
+      parts.push(frame);
+      // A stand-in drawing is marked as such; never pass it off as live.
+      fetch(item.picture)
+        .then(async (response) => {
+          if (
+            !response.ok ||
+            response.headers.get('x-cctv-source') === 'synthetic'
+          )
+            throw new Error('no picture');
+          const src = URL.createObjectURL(await response.blob());
+          frame.append(
+            el('img', {
+              src,
+              alt: item.title,
+              onload: () => URL.revokeObjectURL(src),
+            }),
+          );
+        })
+        .catch(() => frame.append(t.noPicture));
+    }
+    if (item.sound)
+      parts.push(
+        el('audio', { src: item.sound, controls: true, autoplay: true }),
+      );
+    if (item.launch) {
+      const { launch } = item;
+      parts.push(
+        facts(
+          [launch.vehicle, launch.provider, launch.pad]
+            .filter(Boolean)
+            .join(' · '),
+        ),
+        facts(
+          launch.time
+            ? new Date(launch.time).toLocaleString(undefined, {
+                dateStyle: 'medium',
+                timeStyle: 'short',
+              })
+            : launch.when,
+        ),
+        button(t.watchLaunch, () => act.launch(launch), 'action'),
+        el('p', { class: 'sources' }, t.launchNote),
+      );
+    }
+    if (item.link)
+      parts.push(el('p', { class: 'sources' }, outside(item.link, t.website)));
+    detail(item.title, ...parts);
+    return { lat: item.lat, lon: item.lon, label: item.title };
+  }
+
+  function statusText({ status, count }) {
+    const words = t.layerStatus[status];
+    return typeof words === 'function' ? words(count ?? 0) : (words ?? '');
+  }
+
+  function showLayers() {
+    const rows = new Map();
+    show(
+      'layers',
       backButton(),
-      el('p', { class: 'answer' }, label),
-      sourceLine(['fires'], world?.fires?.at ?? Date.now()),
+      el('p', { class: 'answer' }, t.layersTitle),
+      ...LAYER_GROUPS.map(([group, names]) =>
+        el(
+          'section',
+          {},
+          el('h2', {}, t.groups[group]),
+          el(
+            'ul',
+            { class: 'switches' },
+            ...names.map(([name, color]) => {
+              const note = el('span', {});
+              const node = el(
+                'button',
+                {
+                  type: 'button',
+                  role: 'switch',
+                  onclick: () => act.setLayer(name, !act.layer(name).on),
+                },
+                el('i', { style: `--key:${color}` }),
+                el('strong', {}, t.names[name]),
+                note,
+              );
+              rows.set(name, { node, note });
+              return el('li', {}, node);
+            }),
+          ),
+        ),
+      ),
     );
-    return { lat: hit.lat, lon: hit.lon, label };
+    layerRows = rows;
+    for (const name of rows.keys()) updateLayer(name);
+  }
+  function updateLayer(name) {
+    const found = layerRows?.get(name);
+    if (!found) return;
+    const state = act.layer(name);
+    found.node.setAttribute('aria-checked', String(state.on));
+    found.note.textContent = state.on ? statusText(state) : '';
   }
 
   renderHome();
   return {
     startAnswer,
     showPicked,
+    showLayers,
+    updateLayer,
     labelFor,
     setWorld(next) {
       world = next;
-      if (home) renderHome();
+      if (view === 'home') renderHome();
     },
     setNearby(next) {
       nearby = next;
-      if (home) renderHome();
+      if (view === 'home') renderHome();
     },
-    ago,
   };
 }
 

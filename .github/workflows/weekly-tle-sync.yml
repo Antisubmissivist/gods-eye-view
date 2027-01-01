@@ -49,7 +49,6 @@ jobs:
           CESIUM_ION_TOKEN: ${{ secrets.CESIUM_ION_TOKEN }}
           GOOGLE_MAPS_API_KEY: ''
         run: |
-          npx vite build --base=/gods-eye/
           node scripts/build-worker-assets.mjs
 
       - name: Fetch weekly CelesTrak TLE fallback bundle

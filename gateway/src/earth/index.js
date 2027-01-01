@@ -3,6 +3,7 @@
  *
  *   GET  /api/earth/now?lang=zh   today's earthquakes and fires, small and cached
  *   GET  /api/earth/flights?lat=&lon=   aircraft around a point
+ *   GET  /api/earth/military | launches | ships?south=&west=&north=&east=
  *   GET  /api/earth/here          the visitor's rough position, never stored
  *   POST /api/earth/ask           a question; answers as newline-separated JSON
  */
@@ -10,6 +11,12 @@ import { takeAiCall } from '../ai-budget.js';
 import { checkRateLimit, clientIp, sha256Hex } from '../ai-handlers.js';
 import { fireCells, namedStrongest, quakesPastDay } from './events.js';
 import { aircraftNear } from './flights.js';
+import {
+  militaryAircraft,
+  nextLaunches,
+  shipsIn,
+  tsunamiAlerts,
+} from './feeds.js';
 import { translatePlaces } from './names.js';
 import { TOOLS, runTool } from './tools.js';
 import {
@@ -28,12 +35,15 @@ const FIRES_SECONDS = 1800;
 const QUAKES_SECONDS = 300;
 const LANGUAGES = { en: 'English', zh: 'Simplified Chinese', ja: 'Japanese' };
 
+/** What the button on the map is called. */
+const MY_PLACE = { en: 'My location', zh: '我的位置', ja: '現在地' };
+
 const noStore = { 'Cache-Control': 'no-store' };
 const readLang = (value) => (LANGUAGES[value] ? value : 'en');
 
 /** Keep a computed answer at the edge. Failures are never kept. */
 async function remember(name, seconds, ctx, compute) {
-  const key = new Request(`https://cache.antist.ai/gev/earth/v6/${name}`);
+  const key = new Request(`https://cache.antist.ai/gev/earth/v7/${name}`);
   const hit = await caches.default.match(key);
   if (hit) return hit.json();
   const value = await compute();
@@ -70,7 +80,7 @@ const translate = (places, lang, env, ctx) =>
 
 async function handleNow(url, env, ctx) {
   const lang = readLang(url.searchParams.get('lang'));
-  const [quakes, fires] = await Promise.allSettled([
+  const [quakes, fires, tsunamis] = await Promise.allSettled([
     remember('quakes', QUAKES_SECONDS, ctx, async () => ({
       at: Date.now(),
       list: await quakesPastDay(),
@@ -100,15 +110,66 @@ async function handleNow(url, env, ctx) {
         return top;
       }),
     })),
+    remember('tsunamis', QUAKES_SECONDS, ctx, tsunamiAlerts),
   ]);
-  for (const part of [quakes, fires])
+  for (const part of [quakes, fires, tsunamis])
     if (part.status === 'rejected')
       console.error('[earth] now:', part.reason?.message || part.reason);
   // A source that failed is null, so the page can say so instead of "0 fires".
   return Response.json(
-    { quakes: quakes.value ?? null, fires: fires.value ?? null },
+    {
+      quakes: quakes.value ?? null,
+      fires: fires.value ?? null,
+      tsunamis: tsunamis.value ?? null,
+    },
     { headers: { 'Cache-Control': 'public, max-age=60' } },
   );
+}
+
+/** Live layers, kept briefly so that a crowd costs one request. */
+async function handleFeed(name, url, env, ctx) {
+  const read = {
+    military: () => remember('military', 45, ctx, () => militaryAircraft(env)),
+    launches: () => {
+      const lang = readLang(url.searchParams.get('lang'));
+      return remember(`launches-${lang}`, 3600, ctx, () =>
+        nextLaunches(lang, ctx),
+      );
+    },
+    ships: () => {
+      // Snapped to half degrees, so neighbours share what was heard.
+      const edge = (key, round) =>
+        round(Number(url.searchParams.get(key)) * 2) / 2;
+      const box = {
+        south: edge('south', Math.floor),
+        west: edge('west', Math.floor),
+        north: edge('north', Math.ceil),
+        east: edge('east', Math.ceil),
+      };
+      const fine =
+        Object.values(box).every(Number.isFinite) &&
+        box.north > box.south &&
+        box.east > box.west &&
+        box.north - box.south <= 12 &&
+        box.east - box.west <= 20;
+      if (!fine)
+        throw new Error('ships need an area of at most 12 by 20 degrees');
+      return remember(`ships-${Object.values(box).join(',')}`, 60, ctx, () =>
+        shipsIn(box, env),
+      );
+    },
+  }[name];
+  try {
+    return Response.json(await read(), {
+      headers: { 'Cache-Control': 'max-age=30' },
+    });
+  } catch (error) {
+    console.error(`[earth] ${name}:`, error?.message || error);
+    return Response.json(
+      { error: 'feed', why: error?.message },
+      { status: 502, headers: noStore },
+    );
+  }
 }
 
 async function handleFlights(url, env, ctx) {
@@ -140,11 +201,18 @@ function handleHere(request) {
   );
 }
 
-function instructions(lang, view) {
+function instructions(lang, view, me) {
   return [
     'You answer questions on a live globe of the Earth.',
     `The time is ${new Date().toISOString().slice(0, 16)}Z. The visitor is looking at latitude ${view.lat}, longitude ${view.lon}.`,
-    'Call a tool whenever the question is about aircraft, earthquakes, fires, or going to a place. Call several if the question has several parts. If one part depends on another result, wait for that result first.',
+    me
+      ? 'The visitor has shared their own position; use "me" for it.'
+      : 'The visitor has not shared their own position. If it is needed, ask them to press the button "'.concat(
+          MY_PLACE[lang],
+          '" on the map.',
+        ),
+    'You can also find places to eat, stay or shop, plan routes, and switch layers on the globe. You cannot book or pay: say that the links under the answer open the booking page, and never claim that something was booked, is free, good or cheap.',
+    'Call a tool whenever the question is about aircraft, earthquakes, fires, places, routes, layers, or going somewhere. Call several if the question has several parts. If one part depends on another result, wait for that result first.',
     `Then answer in ${LANGUAGES[lang]}, in at most three short sentences that answer exactly what was asked, starting with the answer itself.`,
     'A lookup lists only the first few results. Never conclude that something did not happen because it is missing from that list; look again with the place set.',
     'Use only numbers that appear in the tool results, exactly as given. Do not convert units, add up or estimate. Write numbers as digits.',
@@ -154,7 +222,7 @@ function instructions(lang, view) {
     'Leave out coordinates unless asked. If the first results tie, say so.',
     'Put place names in the language of the answer when they have a common name in it.',
     'If a route is "unknown", say the route is not published. If a result covers only the middle of a country or may include neighbouring countries, say so. If a lookup found none, say that none were recorded; that is an answer, not missing data. If a tool returns an error, say that part is not known; never turn an error into "there are none".',
-    'If the question is about anything else, say in one sentence that you can answer about aircraft in the air, earthquakes and fires, or take the visitor to a place.',
+    'If the question is about anything else, say in one sentence that you can answer about aircraft, earthquakes and fires, find places to eat or stay, plan routes, or take the visitor somewhere.',
     'Plain text only: no Markdown, lists or emoji.',
   ].join('\n');
 }
@@ -239,14 +307,19 @@ async function callBackupModel(env, messages, tools) {
 
 /** Ask, look, ask again: a few model turns at most, then an answer. */
 export async function answerQuestion(question, context, send, callModel) {
-  const { lang, view } = context;
+  const { lang, view, me, before = [] } = context;
   const messages = [
-    { role: 'system', content: instructions(lang, view) },
+    { role: 'system', content: instructions(lang, view, me) },
+    ...before.flatMap((turn) => [
+      { role: 'user', content: turn.question },
+      { role: 'assistant', content: turn.answer },
+    ]),
     { role: 'user', content: question },
   ];
   const results = [];
   const pending = [];
   const failed = new Set();
+  const done = new Set();
   let lookups = 0;
   let text = '';
   let writtenBy = 'data';
@@ -259,12 +332,15 @@ export async function answerQuestion(question, context, send, callModel) {
       break;
     }
     messages.push(turn.message);
-    const calls = turn.calls.slice(0, 3);
+    // A model sometimes asks the same thing again instead of answering.
+    const key = (call) => `${call.name}${JSON.stringify(call.args)}`;
+    const calls = turn.calls.filter((call) => !done.has(key(call))).slice(0, 3);
+    for (const call of calls) done.add(key(call));
     for (const call of calls)
       send({
         type: 'looking',
         tool: call.name,
-        place: call.args.place ?? null,
+        place: call.args.place ?? call.args.to ?? null,
       });
     const found = await Promise.all(
       calls.map((call) => runTool(call.name, call.args, context)),
@@ -296,18 +372,22 @@ export async function answerQuestion(question, context, send, callModel) {
         content: JSON.stringify(result.facts),
       });
     });
-    for (const extra of turn.calls.slice(3))
+    for (const extra of turn.calls.filter((call) => !calls.includes(call)))
       messages.push({
         role: 'tool',
         tool_call_id: extra.id,
-        content: '{"error":"Too many lookups at once."}',
+        content:
+          '{"note":"Not looked up: it was asked before, or there were too many at once. Use the results you have and answer."}',
       });
   }
-  if (text && results.length) {
+  if (text && !results.length && before.length) {
+    // Figures from an earlier answer may be repeated; they were checked then.
+    if (unsupportedNumbers(text, before, question).length) text = '';
+  } else if (text && results.length) {
     const wrong = unsupportedNumbers(
       text,
       results.map((result) => result.facts),
-      question,
+      JSON.stringify([question, before]),
     );
     const denies = !failed.size && claimsNoData(text);
     if (wrong.length || denies) {
@@ -327,6 +407,44 @@ export async function answerQuestion(question, context, send, callModel) {
   await Promise.allSettled(pending);
 }
 
+function readPoint(value) {
+  const lat = Number(value?.lat);
+  const lon = Number(value?.lon);
+  return value && Math.abs(lat) <= 90 && Math.abs(lon) <= 180
+    ? { lat, lon }
+    : null;
+}
+
+const listOf = (value, most) =>
+  (Array.isArray(value) ? value : []).slice(0, most);
+
+/** The last two exchanges, so "the second one" and "how do I get there" work. */
+function readBefore(value) {
+  return listOf(value, 2).map((turn) => {
+    const names = listOf(turn?.places, 8)
+      .map(
+        (place, index) => `${index + 1}. ${String(place?.name).slice(0, 80)}`,
+      )
+      .join('; ');
+    return {
+      question: String(turn?.question || '').slice(0, 300),
+      answer: `${String(turn?.answer || '').slice(0, 600)}${names ? `\n(Listed: ${names})` : ''}`,
+    };
+  });
+}
+
+/** Names from earlier lists, with the exact spot each one stood for. */
+function readSeen(value) {
+  const seen = new Map();
+  for (const turn of listOf(value, 2))
+    for (const place of listOf(turn?.places, 8)) {
+      const point = readPoint(place);
+      if (point && place.name)
+        seen.set(String(place.name).toLowerCase(), point);
+    }
+  return seen;
+}
+
 async function handleAsk(request, env, ctx, internal) {
   if (request.method !== 'POST')
     return Response.json(
@@ -338,7 +456,7 @@ async function handleAsk(request, env, ctx, internal) {
     return Response.json({ error: 'slow' }, { status: 429, headers: noStore });
   let body;
   try {
-    body = JSON.parse((await request.text()).slice(0, 4096));
+    body = JSON.parse((await request.text()).slice(0, 8192));
   } catch {
     return Response.json({ error: 'json' }, { status: 400, headers: noStore });
   }
@@ -358,6 +476,9 @@ async function handleAsk(request, env, ctx, internal) {
       lat: Number(near(body.view?.lat, 90)),
       lon: Number(near(body.view?.lon, 180)),
     },
+    me: readPoint(body.me),
+    before: readBefore(body.before),
+    seen: readSeen(body.before),
     worldFires: () => worldFires(env, ctx),
     translate:
       readLang(body.lang) === 'en'
@@ -427,6 +548,8 @@ export async function handleEarth(request, env, ctx, internal) {
   if (url.pathname === '/api/earth/now') return handleNow(url, env, ctx);
   if (url.pathname === '/api/earth/flights')
     return handleFlights(url, env, ctx);
+  const feed = /^\/api\/earth\/(military|launches|ships)$/.exec(url.pathname);
+  if (feed) return handleFeed(feed[1], url, env, ctx);
   if (url.pathname === '/api/earth/here') return handleHere(request);
   if (url.pathname === '/api/earth/ask')
     return handleAsk(request, env, ctx, internal);

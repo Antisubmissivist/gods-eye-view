@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { routeText } from '../earth/src/column.js';
+import { LAYER_GROUPS } from '../earth/src/layers.js';
 import { LANGUAGES, TEXT } from '../earth/src/strings.js';
+import { TOOLS } from '../gateway/src/earth/tools.js';
 
 const shape = (value) =>
   Array.isArray(value)
@@ -37,4 +39,13 @@ test('a clicked aircraft shows only a route it could be flying', () => {
   assert.match(routeText({ lat: 14, lon: 113 }, route), /SIN.*TPE/);
   assert.equal(routeText({ lat: 34, lon: 136 }, route), null);
   assert.equal(routeText({ lat: 34, lon: 136 }, { found: false }), null);
+});
+
+test('every layer has a name in every language, and the AI knows it', () => {
+  const layers = LAYER_GROUPS.flatMap(([, names]) => names.map(([n]) => n));
+  const known = TOOLS.find((t) => t.function.name === 'switch_layer').function
+    .parameters.properties.layer.enum;
+  assert.deepEqual([...layers].sort(), [...known].sort());
+  for (const lang of LANGUAGES)
+    assert.deepEqual(Object.keys(TEXT[lang].names).sort(), [...layers].sort());
 });
