@@ -35,7 +35,7 @@ export const CATEGORIES = {
 };
 
 async function kept(name, seconds, ctx, compute) {
-  const key = new Request(`https://cache.antist.ai/gev/earth/life1/${name}`);
+  const key = new Request(`https://cache.antist.ai/gev/earth/life3/${name}`);
   const hit = await caches.default.match(key);
   if (hit) return hit.json();
   const value = await compute();
@@ -43,7 +43,10 @@ async function kept(name, seconds, ctx, compute) {
     caches.default.put(
       key,
       Response.json(value, {
-        headers: { 'Cache-Control': `public, max-age=${seconds}` },
+        headers: {
+          // Half an answer is worth keeping only until a whole one comes.
+          'Cache-Control': `public, max-age=${value?.partial ? 300 : seconds}`,
+        },
       }),
     ),
   );
@@ -160,64 +163,77 @@ async function overpass(query) {
   }
 }
 
-const PHOTON_TAGS = {
-  restaurant: ['amenity:restaurant'],
-  cafe: ['amenity:cafe'],
-  bar: ['amenity:bar', 'amenity:pub'],
-  fast_food: ['amenity:fast_food'],
-  hotel: ['tourism:hotel', 'tourism:hostel', 'tourism:guest_house'],
-  attraction: ['tourism:attraction', 'tourism:viewpoint'],
-  museum: ['tourism:museum', 'tourism:gallery'],
-  supermarket: ['shop:supermarket'],
-  convenience_store: ['shop:convenience'],
-  pharmacy: ['amenity:pharmacy'],
-  hospital: ['amenity:hospital', 'amenity:clinic'],
-  bank_atm: ['amenity:bank', 'amenity:atm'],
-  fuel: ['amenity:fuel'],
-  charging: ['amenity:charging_station'],
-  parking: ['amenity:parking'],
-  train_station: ['railway:station'],
-  toilets: ['amenity:toilets'],
+/** The same kinds as Nominatim's phrase search calls them. */
+const PHRASES = {
+  restaurant: 'restaurant',
+  cafe: 'cafe',
+  bar: 'bar',
+  fast_food: 'fast food',
+  hotel: 'hotel',
+  attraction: 'attraction',
+  museum: 'museum',
+  supermarket: 'supermarket',
+  convenience_store: 'convenience store',
+  pharmacy: 'pharmacy',
+  hospital: 'hospital',
+  bank_atm: 'atm',
+  fuel: 'fuel',
+  charging: 'charging station',
+  parking: 'parking',
+  train_station: 'railway station',
+  toilets: 'toilets',
 };
 
-/** Photon knows the same map. It is quick, but has names and spots only. */
-async function photon(category, wish, { lat, lon }, radiusM) {
+/**
+ * Nominatim knows the same map. It gives at most 40 places and cannot search by
+ * cuisine, so the wish is applied afterwards. (Photon refuses Workers.)
+ */
+async function nominatim(category, wish, { lat, lon }, radiusM) {
   const up = radiusM / 111_200;
   const side = up / Math.max(0.1, Math.cos((lat * Math.PI) / 180));
   const params = new URLSearchParams({
-    q: wishWords(wish).join(' ') || category.replace('_', ' '),
-    lat: String(lat),
-    lon: String(lon),
+    format: 'jsonv2',
+    q: `[${PHRASES[category]}]`,
     limit: '40',
-    bbox: [lon - side, lat - up, lon + side, lat + up].join(','),
+    bounded: '1',
+    extratags: '1',
+    namedetails: '1',
+    viewbox: [lon - side, lat + up, lon + side, lat - up].join(','),
   });
-  for (const tag of PHOTON_TAGS[category]) params.append('osm_tag', tag);
-  const response = await fetch(`https://photon.komoot.io/api/?${params}`, {
-    headers: AGENT,
-    signal: AbortSignal.timeout(6000),
-  });
-  if (!response.ok) throw new Error(`photon ${response.status}`);
-  const { features } = await response.json();
-  return features.map(({ geometry, properties }) => ({
-    type: { N: 'node', W: 'way', R: 'relation' }[properties.osm_type],
-    id: properties.osm_id,
-    lat: geometry.coordinates[1],
-    lon: geometry.coordinates[0],
-    tags: { name: properties.name },
-  }));
+  const response = await fetch(
+    `https://nominatim.openstreetmap.org/search?${params}`,
+    { headers: AGENT, signal: AbortSignal.timeout(7000) },
+  );
+  if (!response.ok) throw new Error(`nominatim ${response.status}`);
+  const words = wishWords(wish);
+  return (await response.json())
+    .map((row) => ({
+      type: row.osm_type,
+      id: row.osm_id,
+      lat: Number(row.lat),
+      lon: Number(row.lon),
+      tags: { ...row.extratags, ...row.namedetails },
+    }))
+    .filter(({ tags }) => {
+      const text = plain(`${tags.name} ${tags['name:en']} ${tags.cuisine}`);
+      return !words.length || words.some((word) => text.includes(word));
+    });
 }
 
-/** Full details if they come within five seconds, names and spots otherwise. */
+/** The full search if it is quick enough; otherwise the smaller one. */
 async function findElements(query, category, wish, area, radiusM) {
   const full = overpass(query);
   full.catch(() => {});
-  const quick = photon(category, wish, area, radiusM);
-  quick.catch(() => {});
-  const late = new Promise((resolve) => setTimeout(resolve, 5000));
+  const late = new Promise((resolve) => setTimeout(resolve, 3500));
   const first = await Promise.race([full.catch(() => null), late]);
-  if (first) return first;
-  const names = await quick.catch(() => []);
-  return names.length ? names : full;
+  if (first) return { elements: first };
+  const some = await nominatim(category, wish, area, radiusM).catch((error) => {
+    console.warn('[earth] nominatim:', error?.message || error);
+    return [];
+  });
+  return some.length
+    ? { elements: some, partial: true }
+    : { elements: await full };
 }
 
 export async function placesNear(category, wish, area, radiusM, context) {
@@ -230,7 +246,7 @@ export async function placesNear(category, wish, area, radiusM, context) {
     () => findElements(query, category, wish, area, radiusM),
   );
   const places = new Map();
-  for (const element of found) {
+  for (const element of found.elements) {
     const place = placeFromElement(element, lang);
     if (place)
       places.set(place.id, {
@@ -238,7 +254,12 @@ export async function placesNear(category, wish, area, radiusM, context) {
         distanceM: Math.round(distanceKm(area, place) * 1000),
       });
   }
-  return [...places.values()].sort((a, b) => a.distanceM - b.distanceM);
+  return {
+    partial: Boolean(found.partial),
+    places: [...places.values()]
+      .filter((place) => place.distanceM <= radiusM)
+      .sort((a, b) => a.distanceM - b.distanceM),
+  };
 }
 
 const day = (value) => (/^\d{4}-\d{2}-\d{2}$/.test(value || '') ? value : null);

@@ -434,7 +434,7 @@ export function createColumn({ root, lang, act }) {
     if (item.bikes !== undefined)
       parts.push(facts(t.bikesFree(item.bikes, item.docks)));
     if (item.picture) {
-      const frame = el('div', { class: 'picture' });
+      const frame = el('div', { class: 'picture' }, t.layerStatus.loading);
       parts.push(frame);
       // A stand-in drawing is marked as such; never pass it off as live.
       fetch(item.picture)
@@ -445,7 +445,7 @@ export function createColumn({ root, lang, act }) {
           )
             throw new Error('no picture');
           const src = URL.createObjectURL(await response.blob());
-          frame.append(
+          frame.replaceChildren(
             el('img', {
               src,
               alt: item.title,
@@ -453,7 +453,7 @@ export function createColumn({ root, lang, act }) {
             }),
           );
         })
-        .catch(() => frame.append(t.noPicture));
+        .catch(() => frame.replaceChildren(t.noPicture));
     }
     if (item.sound)
       parts.push(

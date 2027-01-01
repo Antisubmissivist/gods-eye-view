@@ -384,3 +384,28 @@ test('"me" without a shared position says so instead of guessing', async (t) => 
   );
   assert.match(result.facts.error, /own position/);
 });
+
+test('a partial place search never claims to be complete', async (t) => {
+  const shared = context(t);
+  t.mock.method(globalThis, 'fetch', async (url) =>
+    String(url).includes('nominatim')
+      ? Response.json([
+          {
+            osm_type: 'node',
+            osm_id: 1,
+            lat: '35.001',
+            lon: '139',
+            extratags: { cuisine: 'sushi' },
+            namedetails: { name: '奴寿司' },
+          },
+        ])
+      : new Response('', { status: 504 }),
+  );
+  const { facts } = await runTool(
+    'find_places',
+    { category: 'restaurant', wish: 'sushi', place: 'here' },
+    shared,
+  );
+  assert.equal(facts.count, 'at least 1');
+  assert.match(facts.incomplete, /part of the map/);
+});

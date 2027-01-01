@@ -428,7 +428,13 @@ async function findPlaces(args, context) {
   );
   if (!area) throw new NotFound('Say near which place to look.');
   const radius = clamp(args.radius_m, 200, 5000, 1000);
-  const all = await placesNear(category, args.wish, area, radius, context);
+  const { places: all, partial } = await placesNear(
+    category,
+    args.wish,
+    area,
+    radius,
+    context,
+  );
   const top = all.slice(0, 8);
   const stay = {
     checkIn: args.check_in,
@@ -442,7 +448,14 @@ async function findPlaces(args, context) {
       near: area.name ?? (/^me$/i.test(args.place) ? 'the visitor' : 'here'),
       within_m: radius,
       wish: args.wish || null,
-      count: all.length === 120 ? 'at least 120' : all.length,
+      count:
+        partial || all.length === 120 ? `at least ${all.length}` : all.length,
+      ...(partial
+        ? {
+            incomplete:
+              'Only part of the map could be searched just now, so there are probably more. Say so.',
+          }
+        : {}),
       ...(all.length ? {} : { outcome: 'The lookup worked. None found.' }),
       listed_by: 'distance',
       note: 'Mapped by volunteers; no ratings, prices or vacancies. Opening hours may be out of date.',
