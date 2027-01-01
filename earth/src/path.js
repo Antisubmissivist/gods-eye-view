@@ -2,6 +2,9 @@
  * The smoothest way to move and zoom at once (van Wijk and Nuij, 2003): equal
  * steps along it look like equal changes on screen. A long hop rises first, and
  * a dive shrinks the view by the same share every second.
+ *
+ * `height` is where the thing looked at stands above sea level. It counts as
+ * distance like any other, so a flight to an aircraft climbs on the way.
  */
 const EARTH = 6_371_000;
 const RHO = 1.25;
@@ -35,7 +38,13 @@ export function createPath(from, to) {
   const a = toVector(from);
   const b = toVector(to);
   const dot = Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]);
-  const far = Math.acos(Math.max(-1, dot)) * EARTH;
+  const low = from.height ?? 0;
+  const rise = (to.height ?? 0) - low;
+  const far = Math.hypot(Math.acos(Math.max(-1, dot)) * EARTH, rise);
+  const along = (share) => ({
+    ...between(a, b, share),
+    height: low + rise * share,
+  });
   const w0 = from.range;
   const w1 = to.range;
   const rho2 = RHO * RHO;
@@ -46,7 +55,7 @@ export function createPath(from, to) {
     return {
       length,
       at: (s) => ({
-        ...between(a, b, s / length),
+        ...along(s / length),
         range: w0 * (w1 / w0) ** (s / length),
       }),
     };
@@ -62,7 +71,7 @@ export function createPath(from, to) {
   return {
     length,
     at: (s) => ({
-      ...between(a, b, Math.min(1, Math.max(0, moved(s)))),
+      ...along(Math.min(1, Math.max(0, moved(s)))),
       range: (w0 * Math.cosh(r0)) / Math.cosh(RHO * s + r0),
     }),
   };

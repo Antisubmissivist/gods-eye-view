@@ -13,7 +13,11 @@ const { Cartesian3, Matrix4, HeadingPitchRoll } = Cesium;
 const { toRadians, clamp } = Cesium.Math;
 const MODELS = { light: 16, strong: 90 };
 const SMALLEST_PX = 34;
-const BLEND_SECONDS = 3;
+/** A new report is never jumped to; catching up may cost this much speed. */
+const CATCH_UP = 0.25;
+const TURN_SECONDS = 2.5;
+/** Beyond this nobody sees whether wheels touch the runway. */
+const NEAR_ENOUGH = 8000;
 const MAX_GLIDE = 150;
 /** From the wheels to the middle of the model, where its position is. */
 const HALF_HEIGHT = {
@@ -112,6 +116,7 @@ export function createActors({ widget, rig, strong, draw }) {
         known.changed = now;
         known.report = report;
         known.at = at;
+        known.blendSeconds = blendFor(known, now);
         known.light.id = { kind, craft: report, at, fleet: name };
         if (known.model) known.model.id = known.light.id;
         return known;
@@ -141,6 +146,16 @@ export function createActors({ widget, rig, strong, draw }) {
     draw();
   }
 
+  function blendFor({ past, report, at }, now) {
+    const a = carryOn(past.report, (now - past.at) / 1000);
+    const b = carryOn(report, (now - at) / 1000);
+    const metres =
+      Math.hypot(a.lat - b.lat, (a.lon - b.lon) * Math.cos(toRadians(b.lat))) *
+      111_200;
+    const speed = Math.max(5, (report.speedKmh || 0) / 3.6);
+    return clamp(metres / (speed * CATCH_UP), 3, 25);
+  }
+
   function remove(actor) {
     lights.remove(actor.light);
     dropModel(actor);
@@ -152,7 +167,7 @@ export function createActors({ widget, rig, strong, draw }) {
 
   function place(actor, now) {
     const fresh = carryOn(actor.report, (now - actor.at) / 1000);
-    const blend = (now - actor.changed) / 1000 / BLEND_SECONDS;
+    const blend = (now - actor.changed) / 1000 / actor.blendSeconds;
     if (actor.past && blend < 1) {
       const stale = carryOn(actor.past.report, (now - actor.past.at) / 1000);
       const t = blend * blend * (3 - 2 * blend);
@@ -164,6 +179,15 @@ export function createActors({ widget, rig, strong, draw }) {
     const half =
       actor.kind === 'ship' ? 0 : HALF_HEIGHT[modelFor(actor.report)];
     const height = low ? floor + half : Math.max(fresh.up, floor + half);
+    const turned =
+      1 - Math.exp(-(now - (actor.turnedAt ?? 0)) / 1000 / TURN_SECONDS);
+    actor.turnedAt = now;
+    const heading = actor.report.heading ?? 0;
+    actor.facing ??= heading;
+    const off = heading - actor.facing;
+    actor.facing += (off - 360 * Math.round(off / 360)) * turned;
+    actor.bank ??= 0;
+    actor.bank += ((actor.report.roll ?? 0) - actor.bank) * turned;
     actor.spot = { lat: fresh.lat, lon: fresh.lon, altitudeM: height };
     actor.position = Cartesian3.fromDegrees(fresh.lon, fresh.lat, height);
     return actor.position;
@@ -178,8 +202,8 @@ export function createActors({ widget, rig, strong, draw }) {
     const frame = Cesium.Transforms.headingPitchRollToFixedFrame(
       actor.position,
       new HeadingPitchRoll(
-        toRadians((report.heading ?? 0) + 180),
-        toRadians(clamp(report.roll || 0, -45, 45)),
+        toRadians(actor.facing + 180),
+        toRadians(clamp(actor.bank, -45, 45)),
         -climb,
       ),
       Cesium.Ellipsoid.WGS84,
@@ -267,7 +291,11 @@ export function createActors({ widget, rig, strong, draw }) {
     for (const { actors, show } of fleets.values())
       if (show)
         for (const actor of actors)
-          if (actor.model && actor.spot && actor.spot.altitudeM < 2500)
+          if (
+            actor.model &&
+            actor.spot?.altitudeM < 2500 &&
+            Cartesian3.distance(actor.position, camera.positionWC) < NEAR_ENOUGH
+          )
             low.push(actor);
     if (!low.length) return;
     const first = low.find((actor) => actor.id === chosen);
@@ -296,15 +324,15 @@ export function createActors({ widget, rig, strong, draw }) {
     for (const { actors, show } of fleets.values()) {
       if (!show) continue;
       for (const actor of actors) {
-        if (close && !actor.model && actor.position && Math.random() > 0.05)
-          continue;
+        const rest = !actor.model && actor.id !== chosen && actor.position;
+        if (close && rest && Math.random() > 0.05) continue;
         place(actor, now);
         actor.light.position = actor.position;
         actor.light.scale = actor.report.onGround ? 0.16 : 0.3;
         if (actor.model) pose(actor);
       }
     }
-    if (height < 60_000) feelGround(now);
+    feelGround(now);
     if (now - lastSort > 700) {
       lastSort = now;
       ground = rig.ground();
@@ -322,7 +350,7 @@ export function createActors({ widget, rig, strong, draw }) {
       scene.light.direction,
     );
   }
-  const stop = scene.preUpdate.addEventListener(step);
+  const stop = rig.before(step);
 
   return {
     setFleet,
@@ -388,7 +416,7 @@ export function createActors({ widget, rig, strong, draw }) {
         if (actor?.spot)
           return {
             ...actor.spot,
-            heading: actor.report.heading ?? 0,
+            heading: actor.facing,
             kind: actor.kind,
           };
       }

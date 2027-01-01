@@ -179,7 +179,7 @@ export function createRig({ widget, world, still }) {
     const lean = smooth((done - 0.5) / 0.5);
     return poseFor({
       ...at,
-      ground: f.ground * smooth((60_000 - at.range) / 50_000),
+      ground: at.height,
       heading: f.from.heading + f.headingTurn * turn,
       pitch:
         f.from.pitch < -1.2
@@ -195,7 +195,11 @@ export function createRig({ widget, world, still }) {
     });
   }
 
-  function flyTo(target, { seconds } = {}) {
+  /**
+   * Fly to a view. With `live`, the target moves: it is asked where it is for
+   * every picture, and the flight ends exactly behind it, still in motion.
+   */
+  function flyTo(target, { seconds, live } = {}) {
     chase = null;
     wheel = 0;
     camera.cancelFlight();
@@ -207,14 +211,14 @@ export function createRig({ widget, world, still }) {
       heading: Cesium.Math.toRadians(target.heading ?? 0),
       pitch: Cesium.Math.toRadians(target.pitch ?? -90),
     };
+    to.height = target.height ?? groundAt(to.lat, to.lon) ?? 0;
     const path = createPath(from, to);
-    const ground = groundAt(to.lat, to.lon) ?? 0;
     const f = {
       path,
       from,
       to,
-      ground,
-      groundAim: ground,
+      live,
+      groundAim: to.height,
       headingTurn: Cesium.Math.negativePiToPi(to.heading - from.heading),
       s: 0,
       v: 0,
@@ -251,7 +255,21 @@ export function createRig({ widget, world, still }) {
     });
   }
 
+  /** Bend the rest of the flight to where the target is now. */
+  function aimAt(f, { lat, lon, height, heading }) {
+    Object.assign(f.to, { lat, lon, height });
+    if (heading !== undefined)
+      f.headingTurn += Cesium.Math.negativePiToPi(
+        heading - f.from.heading - f.headingTurn,
+      );
+    const done = f.s / f.path.length;
+    f.path = createPath(f.from, f.to);
+    f.s = done * f.path.length;
+  }
+
   function advanceFlight(f, dt) {
+    const now = f.live?.();
+    if (now) aimAt(f, now);
     const left = f.path.length - f.s;
     const wanted = Math.min(
       f.cruise * sharpness(),
@@ -263,11 +281,15 @@ export function createRig({ widget, world, still }) {
     // Asking for the height of the ground is slow, so ask only on the way past
     // a few marks, each about three times lower than the last.
     const mark = Math.floor(Math.log(Math.max(range, 1) / 400) / 1.1);
-    if (range < 40_000 && mark !== f.mark) {
-      f.mark = mark;
-      f.groundAim = groundAt(f.to.lat, f.to.lon) ?? f.groundAim;
+    if (!f.live && range < 40_000) {
+      if (mark !== f.mark) {
+        f.mark = mark;
+        f.groundAim = groundAt(f.to.lat, f.to.lon) ?? f.groundAim;
+      }
+      const height =
+        f.to.height + (f.groundAim - f.to.height) * (1 - Math.exp(-dt * 3));
+      aimAt(f, { ...f.to, height, heading: undefined });
     }
-    f.ground += (f.groundAim - f.ground) * (1 - Math.exp(-dt * 3));
 
     const pose = poseAt(f, f.s);
     const keep = 1 - smooth(f.s / (f.path.length * 0.33));
@@ -323,22 +345,20 @@ export function createRig({ widget, world, still }) {
       };
       return scene.requestRender();
     }
-    const near = {
-      lat: first.lat,
-      lon: first.lon,
-      range: Math.max(range * 3, 600),
-      heading: first.heading ?? 0,
-      pitch: -20,
+    const live = () => {
+      const at = get();
+      return (
+        at && {
+          lat: Cesium.Math.toRadians(at.lat),
+          lon: Cesium.Math.toRadians(at.lon),
+          height: at.altitudeM,
+          heading: Cesium.Math.toRadians(at.heading ?? 0),
+        }
+      );
     };
-    if (!(await flyTo(near)) || !get()) return;
-    chase = {
-      get,
-      range: near.range,
-      aim: range,
-      pitch: -20,
-      tilt: pitch,
-      turn: 0,
-    };
+    const view = { ...first, height: first.altitudeM, range, pitch };
+    if (!(await flyTo(view, { live })) || !get()) return;
+    chase = { get, range, aim: range, pitch, tilt: pitch, turn: 0 };
     scene.requestRender();
   }
 
@@ -538,7 +558,10 @@ export function createRig({ widget, world, still }) {
   canvas.addEventListener('pointerup', onUp);
   canvas.addEventListener('pointercancel', () => (drag = null));
 
+  /** Things that move go first, so the camera never trails one picture behind. */
+  const movers = new Set();
   const stop = scene.preUpdate.addEventListener(() => {
+    for (const move of movers) move();
     const now = performance.now();
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
@@ -554,6 +577,10 @@ export function createRig({ widget, world, still }) {
   return {
     flyTo,
     follow,
+    before(move) {
+      movers.add(move);
+      return () => movers.delete(move);
+    },
     ground,
     groundAt,
     /** Keep drawing while the ground is moving. */
