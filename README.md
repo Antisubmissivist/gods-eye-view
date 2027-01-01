@@ -1,3 +1,5 @@
+> **About this copy.** This is the source code of [antist.ai/gods-eye](https://antist.ai/gods-eye/), built on Bilawal Sidhu's [God's Eye View](https://github.com/bilawalsidhu/gods-eye-view) (MIT). The interface of that page is in [`earth/`](earth), its data service in [`gateway/src/earth/`](gateway/src/earth), and its extra sources are listed [here](DATA_SOURCES.md#added-for-antistaigods-eye). Everything below describes the original project.
+
 <div align="center">
 
 # 🌐 God's Eye View

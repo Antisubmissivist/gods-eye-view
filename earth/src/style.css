@@ -260,6 +260,32 @@ button.row:hover strong {
 .links .inline:hover {
   text-decoration-color: currentColor;
 }
+.figure.time {
+  font-size: 17px;
+  color: var(--amber);
+}
+.google {
+  padding-bottom: 14px;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+.google iframe {
+  display: block;
+  width: 100%;
+  height: min(420px, 60vh);
+  border: 0;
+  border-radius: 12px;
+  margin: 4px 0 8px;
+}
+.google .inline {
+  margin-left: 58px;
+  min-height: 32px;
+  color: var(--amber);
+  text-decoration: underline;
+  text-decoration-color: rgb(255 179 71 / 0.45);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.25em;
+}
 .action {
   margin-top: 20px;
   min-height: 44px;

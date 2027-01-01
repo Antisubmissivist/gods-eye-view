@@ -9,6 +9,7 @@ const SOURCES = {
   google: ['Google Maps', 'https://maps.google.com'],
   places: ['OpenStreetMap', 'https://www.openstreetmap.org/copyright'],
   roads: ['OpenStreetMap', 'https://www.openstreetmap.org/copyright'],
+  transit: ['Transitous', 'https://transitous.org/sources/'],
   ships: ['Digitraffic / AISStream', 'https://www.digitraffic.fi/en/marine/'],
 };
 
@@ -172,13 +173,42 @@ export function createColumn({ root, lang, act }) {
     return line;
   }
   const linkRow = (links, name, spot) => {
-    const items = (links ?? []).map(({ kind, url }) =>
-      outside(url, t.links[kind]),
+    const items = (links ?? []).map(({ kind, url, name: of }) =>
+      outside(url, of ? t.links[kind](of) : t.links[kind]),
     );
     if (spot)
       items.push(button(t.goThere, () => act.routeTo(name, spot), 'inline'));
     return items.some(Boolean) && el('div', { class: 'links' }, ...items);
   };
+
+  /** Google's own map, which also knows the buses. It loads only when needed. */
+  function googleMap(embed) {
+    if (!embed?.url?.startsWith('https://www.google.com/maps/embed/v1/'))
+      return null;
+    const box = el('div', { class: 'google' });
+    const open = () =>
+      box.replaceChildren(
+        el('iframe', {
+          src: embed.url,
+          title: t.googleMap,
+          allowFullscreen: true,
+          referrerPolicy: 'strict-origin-when-cross-origin',
+        }),
+        el('p', {}, t.googleMapNote),
+      );
+    if (embed.open) open();
+    else box.append(button(t.googleMapShow, open, 'inline'));
+    return box;
+  }
+
+  const journeyRow = (journey) =>
+    row({
+      figure: journey.leave,
+      tone: 'time',
+      title: t.journeySum(journey),
+      detail: journey.rides.map(t.rideRow).join('\n'),
+    });
+  const busNote = (buses) => buses && t.busNote(buses.company);
 
   /** Rows for one lookup; each leads back to its place on the globe. */
   function factRows({ facts, map }) {
@@ -242,8 +272,18 @@ export function createColumn({ root, lang, act }) {
           extra: linkRow(map.items[index].links, place.name, map.items[index]),
         }),
       );
+    if (facts.kind === 'buses')
+      return [
+        row({
+          figure: '',
+          title: facts.buses.company,
+          detail: busNote(facts.buses),
+          extra: linkRow(map.links),
+        }),
+      ];
     if (facts.kind === 'route')
       return [
+        ...(facts.journeys ?? []).map(journeyRow),
         row({
           figure: '',
           title: `${t.modes[facts.mode]} · ${placeWord(facts.from)} → ${placeWord(facts.to)}`,
@@ -253,8 +293,8 @@ export function createColumn({ root, lang, act }) {
               ? `${t.routeSum(facts.distance_km, facts.usual_minutes)}\n${facts.main_roads
                   .map((road) => road.name)
                   .join(' → ')}`
-              : '',
-          extra: linkRow(map.links),
+              : (busNote(facts.buses) ?? (facts.journeys ? '' : t.noTrain)),
+          extra: el('div', {}, linkRow(map.links), googleMap(map.embed)),
         }),
       ];
     return [];

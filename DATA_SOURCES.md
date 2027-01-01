@@ -194,3 +194,12 @@ Douglas-Peucker simplification, 6-decimal rounding).
 ## In-app attribution
 
 The required Google Maps / Cesium credit renders on the on-globe credit line (`#cesium-credits`, bottom-left) and must stay visible — including in clean-view and recording modes (the whole line, logo + "Google Maps" + the "Data attribution" link, stays on screen; only the GEV panels/HUD fade). The layer-specific credits (adsb.lol, adsbdb, TeleGeography, OSM datacenters/dams/roads, NASA FIRMS, CelesTrak, USGS, City of Austin, Fintraffic, GBFS, Radio Browser, OpenSky, AISStream) are registered into the expandable **"Data attribution"** popover on that credit line via `viewer.creditDisplay.addStaticCredit(new Cesium.Credit(html, /* showOnScreen */ false))` — see `src/data/dataCredits.js`. When you add a new data source, add its license and attribution to this file **and** append an entry to `DATA_CREDITS` in `src/data/dataCredits.js` so it surfaces in the app.
+
+## Added for antist.ai/gods-eye
+
+| Source | Used for | Terms and limits |
+| --- | --- | --- |
+| **[Transitous](https://transitous.org/sources/)** (`api.transitous.org`) | Train and bus timetables, above all for Japan | [Usage policy](https://transitous.org/api/): open source, non-commercial, identified by User-Agent, sources linked. At most 600 requests a day here. Planned times, no delays |
+| **Google Maps Embed API** | Google's own map of a train or bus journey, shown as Google serves it | Free without a limit. The key only works for this API and on antist.ai |
+| **Google Maps Experience Agent Tools** | Rated places, and driving times with traffic | At most 75 searches and 65 routes a day here, inside the free share. Shown on Google's globe only and never stored |
+| **Entetsu Bus** (遠鉄バス), Hamamatsu | Links to its official timetable and live bus pages | Links only. Its terms forbid reading the pages by program, so no time from them is shown |

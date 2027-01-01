@@ -19,6 +19,7 @@ import {
 } from './feeds.js';
 import { translatePlaces } from './names.js';
 import { TOOLS, runTool } from './tools.js';
+import { localTime } from './transit.js';
 import {
   claimsNoData,
   phrases,
@@ -201,10 +202,10 @@ function handleHere(request) {
   );
 }
 
-function instructions(lang, view, me) {
+function instructions(lang, view, me, clock) {
   return [
     'You answer questions on a live globe of the Earth.',
-    `The time is ${new Date().toISOString().slice(0, 16)}Z. The visitor is looking at latitude ${view.lat}, longitude ${view.lon}.`,
+    `The time is ${new Date().toISOString().slice(0, 16)}Z. ${clock ? `The visitor's own clock shows ${clock}; "today" and "tomorrow" follow it. ` : ''}The visitor is looking at latitude ${view.lat}, longitude ${view.lon}.`,
     me
       ? 'The visitor has shared their own position; use "me" for it.'
       : 'The visitor has not shared their own position. If it is needed, ask them to press the button "'.concat(
@@ -213,7 +214,8 @@ function instructions(lang, view, me) {
         ),
     'You can also find places to eat, stay or shop, plan routes, and switch layers on the globe. You cannot book or pay: say that the links under the answer open the booking page, and never claim that something was booked or has a free table or room. Say how good or expensive a place is only with the rating and price in the result; if it has none, say that is not known.',
     'Only open_now tells whether a place is open at this moment; if it is missing, say that is not known. On the dates in special_hours those replace the usual hours. Do not state the current time.',
-    'Call a tool whenever the question is about aircraft, earthquakes, fires, places, routes, layers, or going somewhere. Call several if the question has several parts. If one part depends on another result, wait for that result first.',
+    'For trains, name the line or train, and when it departs and arrives, for the first journey in the result. Times of trains are planned times. If "buses" says that bus times are not known here, say where the page links to them.',
+    'Call a tool whenever the question is about aircraft, earthquakes, fires, places, routes, trains, buses, layers, or going somewhere. Call several if the question has several parts. If one part depends on another result, wait for that result first.',
     `Then answer in ${LANGUAGES[lang]}, in at most three short sentences that answer exactly what was asked, starting with the answer itself.`,
     'A lookup lists only the first few results. Never conclude that something did not happen because it is missing from that list; look again with the place set.',
     'Use only numbers that appear in the tool results, exactly as given. Do not convert units, add up or estimate. Write numbers as digits.',
@@ -223,7 +225,7 @@ function instructions(lang, view, me) {
     'Leave out coordinates unless asked. If the first results tie, say so.',
     'Put place names in the language of the answer when they have a common name in it.',
     'If a route is "unknown", say the route is not published. If a result covers only the middle of a country or may include neighbouring countries, say so. If a lookup found none, say that none were recorded; that is an answer, not missing data. If a tool returns an error, say that part is not known; never turn an error into "there are none".',
-    'If the question is about anything else, say in one sentence that you can answer about aircraft, earthquakes and fires, find places to eat or stay, plan routes, or take the visitor somewhere.',
+    'If the question is about anything else, say in one sentence that you can answer about aircraft, earthquakes and fires, find places to eat or stay, plan routes, look up trains and buses, or take the visitor somewhere.',
     'Plain text only: no Markdown, lists or emoji.',
   ].join('\n');
 }
@@ -308,9 +310,9 @@ async function callBackupModel(env, messages, tools) {
 
 /** Ask, look, ask again: a few model turns at most, then an answer. */
 export async function answerQuestion(question, context, send, callModel) {
-  const { lang, view, me, before = [] } = context;
+  const { lang, view, me, clock, before = [] } = context;
   const messages = [
-    { role: 'system', content: instructions(lang, view, me) },
+    { role: 'system', content: instructions(lang, view, me, clock) },
     ...before.flatMap((turn) => [
       { role: 'user', content: turn.question },
       { role: 'assistant', content: turn.answer },
@@ -446,6 +448,16 @@ function readSeen(value) {
   return seen;
 }
 
+/** "Friday 2027-01-01 21:05", so that "tomorrow" means the visitor's. */
+function visitorClock(timeZone) {
+  if (!timeZone) return null;
+  const weekday = new Date().toLocaleString('en-US', {
+    timeZone,
+    weekday: 'long',
+  });
+  return `${weekday} ${localTime(Date.now(), timeZone)}`;
+}
+
 async function handleAsk(request, env, ctx, internal) {
   if (request.method !== 'POST')
     return Response.json(
@@ -478,6 +490,7 @@ async function handleAsk(request, env, ctx, internal) {
       lon: Number(near(body.view?.lon, 180)),
     },
     me: readPoint(body.me),
+    clock: visitorClock(request.cf?.timezone),
     // Google's places and routes may only be shown on Google's own globe.
     world: body.world === 'google' ? 'google' : null,
     before: readBefore(body.before),

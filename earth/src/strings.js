@@ -68,7 +68,21 @@ export const TEXT = {
       google: 'Reviews and booking on Google Maps',
       phone: 'Call',
       journey: 'Open in Google Maps',
+      busSearch: 'Official route and time search',
+      busLive: 'Official: where is the bus now',
+      busStop: (stop) => `Platforms and timetables at ${stop}`,
     },
+    journeySum: (j) =>
+      `Arrives ${j.arrive}, ${duration(j.minutes, 'en')}, ${j.changes ? `${j.changes} change${j.changes > 1 ? 's' : ''}` : 'direct'}${j.walk_minutes ? `, ${j.walk_minutes} min on foot` : ''}`,
+    rideRow: (r) =>
+      `${r.line}${r.towards ? ` to ${r.towards}` : ''}\n${r.departs} ${r.from} → ${r.arrives} ${r.to}`,
+    busNote: (company) =>
+      `${company} publishes its times only on its own page. Go by that page; Google's times may differ.`,
+    noTrain: 'The open timetables have no connection for this journey.',
+    googleMap: 'Trains and buses on Google Maps',
+    googleMapShow: 'Show trains and buses on Google Maps',
+    googleMapNote:
+      'Google Maps, for leaving now. For another time, open it in Google Maps.',
     goThere: 'Route from me',
     routeTo: (name) => `How do I get from my location to ${name}?`,
     metresAway: (m) =>
@@ -111,6 +125,7 @@ export const TEXT = {
     looking: {
       find_places: (p) => `Looking for places ${p ? `near ${p}` : 'nearby'}…`,
       plan_route: (p) => `Planning the way${p ? ` to ${p}` : ''}…`,
+      town_buses: () => 'Looking for the bus company…',
       switch_layer: () => 'Changing the globe…',
       find_flights: (p) => `Looking at aircraft ${p ? `near ${p}` : 'nearby'}…`,
       find_earthquakes: (p) =>
@@ -211,7 +226,21 @@ export const TEXT = {
       google: '在 Google 地图看评价和预订',
       phone: '打电话',
       journey: '在 Google 地图打开',
+      busSearch: '官方路线和时刻查询',
+      busLive: '官方：车现在到哪了',
+      busStop: (stop) => `${stop}的站台和时刻表`,
     },
+    journeySum: (j) =>
+      `${j.arrive} 到，${duration(j.minutes, 'zh')}，${j.changes ? `换乘 ${j.changes} 次` : '不用换乘'}${j.walk_minutes ? `，步行 ${j.walk_minutes} 分钟` : ''}`,
+    rideRow: (r) =>
+      `${r.line}${r.towards ? `，开往 ${r.towards}` : ''}\n${r.departs} ${r.from} → ${r.arrives} ${r.to}`,
+    busNote: (company) =>
+      `${company}只在自己的官方页面公布时刻，发车时间以那里为准，Google 的时间可能有出入。`,
+    noTrain: '公开的时刻表里没有这段行程。',
+    googleMap: 'Google 地图上的电车和公交',
+    googleMapShow: '在 Google 地图上看电车和公交',
+    googleMapNote:
+      '这是 Google 地图，按现在出发计算。要看别的时间，请在 Google 地图打开。',
     goThere: '从我这里怎么走',
     routeTo: (name) => `从我的位置到${name}怎么走？`,
     metresAway: (m) => (m < 1000 ? `${m} 米` : `${(m / 1000).toFixed(1)} 公里`),
@@ -247,6 +276,7 @@ export const TEXT = {
     looking: {
       find_places: (p) => `正在找${p ? ` ${p} ` : ''}附近的地方…`,
       plan_route: (p) => `正在规划${p ? `去 ${p} ` : ''}的路线…`,
+      town_buses: () => '正在找当地的公交公司…',
       switch_layer: () => '正在调整地球…',
       find_flights: (p) => `正在查${p ? ` ${p} ` : '附近'}的飞机…`,
       find_earthquakes: (p) => `正在查${p ? ` ${p} ` : '全球'}的地震…`,
@@ -345,7 +375,21 @@ export const TEXT = {
       google: 'Google マップで口コミと予約を見る',
       phone: '電話する',
       journey: 'Google マップで開く',
+      busSearch: '公式の経路・時刻検索',
+      busLive: '公式：バスの現在位置',
+      busStop: (stop) => `${stop}の乗り場と時刻表`,
     },
+    journeySum: (j) =>
+      `${j.arrive} 着、${duration(j.minutes, 'ja')}、${j.changes ? `乗換 ${j.changes} 回` : '乗換なし'}${j.walk_minutes ? `、徒歩 ${j.walk_minutes} 分` : ''}`,
+    rideRow: (r) =>
+      `${r.line}${r.towards ? ` ${r.towards}行` : ''}\n${r.departs} ${r.from} → ${r.arrives} ${r.to}`,
+    busNote: (company) =>
+      `${company}の時刻は公式ページだけで公開されています。発車時刻は公式ページでご確認ください。Google の時刻は異なる場合があります。`,
+    noTrain: '公開されている時刻表に、この経路は見つかりませんでした。',
+    googleMap: 'Google マップの電車・バス',
+    googleMapShow: 'Google マップで電車・バスを見る',
+    googleMapNote:
+      'Google マップの、いま出発する場合の経路です。別の時刻は Google マップで開いてください。',
     goThere: '現在地からの道順',
     routeTo: (name) => `現在地から${name}までの行き方は？`,
     metresAway: (m) => (m < 1000 ? `${m} m` : `${(m / 1000).toFixed(1)} km`),
@@ -382,6 +426,7 @@ export const TEXT = {
     looking: {
       find_places: (p) => `${p ? `${p} ` : ''}付近を探しています…`,
       plan_route: (p) => `${p ? `${p} ` : ''}までの経路を調べています…`,
+      town_buses: () => '地元のバス会社を探しています…',
       switch_layer: () => '地球の表示を変えています…',
       find_flights: (p) => `${p ? `${p} ` : '付近'}の航空機を調べています…`,
       find_earthquakes: (p) => `${p ? `${p} ` : '世界'}の地震を調べています…`,

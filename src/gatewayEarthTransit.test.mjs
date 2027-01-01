@@ -1,0 +1,276 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { AiBudget } from '../gateway/src/ai-budget.js';
+import { runTool } from '../gateway/src/earth/tools.js';
+import {
+  JOURNEYS_PER_DAY,
+  busCompanyAt,
+  momentOf,
+  oneName,
+} from '../gateway/src/earth/transit.js';
+import {
+  plainAnswer,
+  unsupportedNumbers,
+} from '../gateway/src/earth/wording.js';
+
+const TOKYO = { name: 'Tokyo Station', lat: 35.68124, lon: 139.76712 };
+const HAMAMATSU = { name: 'Hamamatsu Station', lat: 34.70377, lon: 137.73465 };
+const HOSPITAL = { name: 'University Hospital', lat: 34.7699, lon: 137.7337 };
+const LONDON = { name: 'London', lat: 51.5, lon: -0.12 };
+const PARIS = { name: 'Paris', lat: 48.86, lon: 2.35 };
+
+const stop = (name) => ({ name, tz: 'Asia/Tokyo' });
+const walk = (startTime, endTime) => ({
+  mode: 'WALK',
+  from: { name: 'START' },
+  to: { name: 'END' },
+  startTime,
+  endTime,
+  legGeometry: { points: '_ibE_ibE', precision: 5 },
+});
+const ride = (startTime, endTime, more) => ({
+  mode: 'HIGHSPEED_RAIL',
+  routeLongName: '',
+  displayName: 'ひかり705号',
+  headsign: '岡山',
+  from: stop('東京'),
+  to: stop('浜松'),
+  startTime,
+  endTime,
+  legGeometry: { points: '_ibE_ibE', precision: 6 },
+  ...more,
+});
+const HIKARI = {
+  startTime: '2027-01-08T00:00:00Z',
+  endTime: '2027-01-08T01:28:00Z',
+  legs: [
+    walk('2027-01-08T00:00:00Z', '2027-01-08T00:03:00Z'),
+    ride('2027-01-08T00:03:00Z', '2027-01-08T01:27:00Z'),
+    walk('2027-01-08T01:27:00Z', '2027-01-08T01:28:00Z'),
+  ],
+};
+/** A train that leaves most of the way to be walked. */
+const FAR_WALK = {
+  startTime: '2027-01-08T00:12:00Z',
+  endTime: '2027-01-08T01:10:00Z',
+  legs: [
+    ride('2027-01-08T00:12:00Z', '2027-01-08T00:30:00Z'),
+    walk('2027-01-08T00:30:00Z', '2027-01-08T01:10:00Z'),
+  ],
+};
+
+/** `timetable(url)` answers for Transitous; the clock stands at noon. */
+function setting(t, { timetable, used = 0 }) {
+  const asked = [];
+  t.mock.timers.enable({
+    apis: ['Date'],
+    now: Date.parse('2027-01-02T03:00:00Z'),
+  });
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    asked.push(new URL(url));
+    if (!String(url).includes('transitous')) return Response.json({});
+    return timetable(new URL(url));
+  });
+  const data = new Map([['budget', { day: '2027-01-02', used }]]);
+  const counter = new AiBudget({
+    storage: {
+      get: async (key) => data.get(key),
+      put: async (key, value) => void data.set(key, value),
+    },
+  });
+  const places = [TOKYO, HAMAMATSU, HOSPITAL, LONDON, PARIS];
+  return {
+    asked,
+    context: {
+      lang: 'zh',
+      world: 'google',
+      view: { lat: 35, lon: 139 },
+      seen: new Map(places.map((place) => [place.name.toLowerCase(), place])),
+      env: {
+        GOOGLE_MAPSTOOLS_KEY: 'k',
+        GOOGLE_EMBED_KEY: 'browser-key',
+        AI_BUDGET: { idFromName: (name) => name, get: () => counter },
+      },
+      ctx: { waitUntil() {} },
+    },
+  };
+}
+const go = (from, to, more) => ({
+  from: from.name,
+  to: to.name,
+  mode: 'transit',
+  ...more,
+});
+const answers = (...itineraries) => Response.json({ itineraries });
+
+test('the daily number of timetable requests stays below what Transitous allows', () => {
+  assert.ok(JOURNEYS_PER_DAY < 720);
+});
+
+test('a time named by the visitor is read on the clocks at the start', () => {
+  const iso = (local, zone) => new Date(momentOf(local, zone)).toISOString();
+  assert.equal(
+    iso('2027-01-08T09:00', 'Asia/Tokyo'),
+    '2027-01-08T00:00:00.000Z',
+  );
+  assert.equal(
+    iso('2027-07-08T09:00', 'Europe/London'),
+    '2027-07-08T08:00:00.000Z',
+  );
+});
+
+test('names written twice are shown once, in the language of the visitor', () => {
+  const express = '(通勤特快 Commuter Special Rapid) 東京 Tōkyō';
+  assert.equal(oneName(express, 'ja'), '(通勤特快) 東京');
+  assert.equal(oneName(express, 'en'), '(Commuter Special Rapid) Tōkyō');
+  assert.equal(
+    oneName('JR中央線快速 JR Chūō Rapid Line', 'zh'),
+    'JR中央線快速',
+  );
+  assert.equal(oneName('ひかり705号', 'en'), 'ひかり705号');
+  assert.equal(oneName('King’s Cross', 'zh'), 'King’s Cross');
+});
+
+test('Japanese trains come with their name and station times', async (t) => {
+  const { context, asked } = setting(t, { timetable: () => answers(HIKARI) });
+  const { facts, source, map } = await runTool(
+    'plan_route',
+    go(TOKYO, HAMAMATSU, { time: '2027-01-08T09:00' }),
+    context,
+  );
+  assert.equal(source, 'transit');
+  assert.equal(facts.date, '2027-01-08');
+  const [journey] = facts.journeys;
+  assert.deepEqual(
+    [journey.leave, journey.arrive, journey.duration, journey.changes],
+    ['09:00', '10:28', '1 h 28 min', 0],
+  );
+  assert.equal(journey.walk_minutes, 4);
+  assert.deepEqual(journey.rides[0].line, 'ひかり705号');
+  assert.equal(journey.rides[0].departs, '09:03');
+  assert.equal(journey.rides[0].arrives, '10:27');
+  // No bus is needed to reach the station itself.
+  assert.equal(facts.buses, undefined);
+  assert.equal(map.embed.open, false);
+  assert.ok(map.line.length > 1);
+  // Google has no Japanese timetable for programs, so its share is not spent.
+  assert.deepEqual(
+    [...new Set(asked.map((url) => url.hostname))],
+    ['api.transitous.org'],
+  );
+  assert.equal(asked[0].searchParams.get('time'), '2027-01-08T00:00:00.000Z');
+  const said = '09:03 坐ひかり705号，10:27 到滨松，全程 1 小时 28 分钟。';
+  assert.deepEqual(unsupportedNumbers(said, [facts]), []);
+  assert.match(plainAnswer([{ facts }], 'zh'), /ひかり705号 09:03 从 東京/);
+});
+
+test('arriving by a time lists the latest departure first', async (t) => {
+  const early = {
+    ...HIKARI,
+    startTime: '2027-01-07T23:00:00Z',
+    endTime: '2027-01-08T00:28:00Z',
+  };
+  const { context, asked } = setting(t, {
+    timetable: () => answers(early, HIKARI),
+  });
+  const when = { time: '2027-01-08T10:30', arrive_by: true };
+  const { facts } = await runTool(
+    'plan_route',
+    go(TOKYO, HAMAMATSU, when),
+    context,
+  );
+  assert.equal(asked[0].searchParams.get('arriveBy'), 'true');
+  assert.deepEqual(
+    facts.journeys.map(({ leave }) => leave),
+    ['09:00', '08:00'],
+  );
+});
+
+test('a time in the past is refused, not replaced by now', async (t) => {
+  const { context, asked } = setting(t, { timetable: () => answers(HIKARI) });
+  const past = go(TOKYO, HAMAMATSU, { time: '2026-01-08T09:00' });
+  const { facts } = await runTool('plan_route', past, context);
+  assert.match(facts.error, /has passed/);
+  assert.equal(asked.length, 0);
+});
+
+test('where only buses go, no time is stated and the company is named', async (t) => {
+  const { context } = setting(t, { timetable: () => answers(FAR_WALK) });
+  const { facts, map } = await runTool(
+    'plan_route',
+    go(HAMAMATSU, HOSPITAL),
+    context,
+  );
+  // The train with the 40 minute walk would only hide the bus.
+  assert.equal(facts.journeys, undefined);
+  assert.equal(facts.buses.company, '遠鉄バス');
+  assert.match(facts.buses.times, /Never state a bus time/);
+  assert.deepEqual(
+    map.links.map(({ kind }) => kind),
+    ['busSearch', 'busLive', 'busStop', 'journey'],
+  );
+  assert.equal(map.embed.open, true);
+  const embed = new URL(map.embed.url);
+  assert.equal(embed.origin, 'https://www.google.com');
+  assert.equal(embed.searchParams.get('mode'), 'transit');
+});
+
+test('from far away the train goes to the hub and the bus does the rest', async (t) => {
+  const hub = '34.70377,137.73465';
+  const { context, asked } = setting(t, {
+    timetable: (url) =>
+      url.searchParams.get('toPlace') === hub ? answers(HIKARI) : answers(),
+  });
+  const { facts, map } = await runTool(
+    'plan_route',
+    go(TOKYO, HOSPITAL),
+    context,
+  );
+  assert.equal(asked.length, 2);
+  assert.equal(facts.journeys[0].rides[0].to, '浜松');
+  assert.match(facts.journeys_cover_only, /to 浜松駅; the rest is by bus/);
+  assert.equal(new URL(map.embed.url).searchParams.get('origin'), hub);
+});
+
+test('a silent timetable is called silent, and Google’s map still helps', async (t) => {
+  const { context } = setting(t, {
+    timetable: () => new Response('busy', { status: 503 }),
+  });
+  const { facts, map } = await runTool(
+    'plan_route',
+    go(TOKYO, HAMAMATSU),
+    context,
+  );
+  assert.match(facts.outcome, /not answering/);
+  assert.equal(map.embed.open, true);
+});
+
+test('the timetable is not asked once the daily share is used', async (t) => {
+  const { context, asked } = setting(t, {
+    timetable: () => answers(HIKARI),
+    used: JOURNEYS_PER_DAY,
+  });
+  const { facts } = await runTool('plan_route', go(TOKYO, HAMAMATSU), context);
+  assert.equal(asked.length, 0);
+  assert.match(facts.outcome, /not answering/);
+});
+
+test('bus times of a town: the company’s own pages, or an honest no', async (t) => {
+  const { context } = setting(t, { timetable: () => answers() });
+  const known = await runTool('town_buses', { place: HAMAMATSU.name }, context);
+  assert.equal(known.facts.buses.company, '遠鉄バス');
+  assert.ok(known.map.links.every(({ url }) => url.startsWith('https://')));
+  assert.match(plainAnswer([known], 'zh'), /遠鉄バス 的官方页面/);
+  const other = await runTool('town_buses', { place: PARIS.name }, context);
+  assert.match(other.facts.error, /not known here/);
+  assert.equal(busCompanyAt(TOKYO), null);
+});
+
+test('outside Japan Google answers first when it is for now', async (t) => {
+  const { context, asked } = setting(t, { timetable: () => answers() });
+  await runTool('plan_route', go(LONDON, PARIS), context);
+  assert.deepEqual(
+    asked.map((url) => url.hostname),
+    ['mapstools.googleapis.com', 'api.transitous.org'],
+  );
+});

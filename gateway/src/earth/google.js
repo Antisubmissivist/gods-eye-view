@@ -126,7 +126,7 @@ export async function googlePlaces(text, area, radiusM, context) {
 }
 
 /** Google's packed line as [lon, lat] pairs, thinned for long journeys. */
-export function readLine(packed) {
+export function readLine(packed, scale = 1e5, most = LINE_POINTS) {
   const points = [];
   const at = [0, 0];
   let i = 0;
@@ -142,9 +142,9 @@ export function readLine(packed) {
       } while (byte >= 32);
       at[axis] += bits & 1 ? ~(bits >> 1) : bits >> 1;
     }
-    points.push([at[1] / 1e5, at[0] / 1e5]);
+    points.push([at[1] / scale, at[0] / scale]);
   }
-  const step = Math.ceil(points.length / LINE_POINTS);
+  const step = Math.ceil(points.length / most);
   return points.filter(
     (_, index) => index % step === 0 || index === points.length - 1,
   );

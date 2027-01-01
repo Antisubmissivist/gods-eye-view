@@ -244,6 +244,6 @@ test('trains unknown to Google still get a link', async (t) => {
     { ...drive, mode: 'transit' },
     context,
   );
-  assert.match(facts.outcome, /not known here/);
+  assert.match(facts.outcome, /not answering/);
   assert.match(map.links[0].url, /travelmode=transit/);
 });

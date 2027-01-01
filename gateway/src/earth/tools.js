@@ -13,6 +13,14 @@ import {
   routeBetween,
 } from './life.js';
 import { googlePlaces, googleRoute } from './google.js';
+import {
+  busCompanyAt,
+  inJapan,
+  momentOf,
+  planTransit,
+  townBuses,
+} from './transit.js';
+import zoneAt from '@photostructure/tz-lookup';
 
 const string = (description) => ({ type: 'string', description });
 const number = (description) => ({ type: 'number', description });
@@ -111,7 +119,7 @@ TOOLS.push(
   ),
   tool(
     'plan_route',
-    'A route drawn on the map, with distance and travel time. By car the time includes the traffic right now. For "transit" it gives the travel time where that is known, never the lines; the page links to Google Maps for those.',
+    'A route drawn on the map, with distance and travel time. By car the time includes the traffic right now. "transit" gives trains and buses with their lines and times, now or at a given time.',
     {
       from: string(
         'Start, in English and with its city, e.g. "Shinjuku Station, Tokyo". "me" is the visitor\'s own position, "here" is the middle of the map.',
@@ -119,9 +127,25 @@ TOOLS.push(
       to: string(
         'Destination, in English and with its city, or "me" or "here".',
       ),
-      mode: choice(['car', 'foot', 'bike', 'transit'], 'Default car.'),
+      mode: choice(
+        ['car', 'foot', 'bike', 'transit'],
+        'transit for trains, Shinkansen and buses. Default car.',
+      ),
+      time: string(
+        'Only for transit, and only if the visitor named a day or time: YYYY-MM-DDTHH:MM on the clocks at the start.',
+      ),
+      arrive_by: {
+        type: 'boolean',
+        description: 'true if the visitor must be there by that time.',
+      },
     },
     ['from', 'to'],
+  ),
+  tool(
+    'town_buses',
+    'Where to find the exact bus times, stops and live bus positions of one town. Use when the visitor asks about buses without naming a destination.',
+    { place: PLACE },
+    ['place'],
   ),
   tool(
     'switch_layer',
@@ -547,6 +571,17 @@ async function findPlaces(args, context) {
   };
 }
 
+/** The time the visitor named, or null for now. */
+function readMoment(time, { lat, lon }) {
+  if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(time || '')) return null;
+  const moment = momentOf(time, zoneAt(lat, lon));
+  if (!(moment > Date.now() - 3_600_000))
+    throw new NotFound(
+      'That time has passed. Check the date against the clock and try again.',
+    );
+  return moment;
+}
+
 async function planRoute(args, context) {
   const mode = ['car', 'foot', 'bike', 'transit'].includes(args.mode)
     ? args.mode
@@ -572,8 +607,10 @@ async function planRoute(args, context) {
     mode,
   };
   const whole = { ...middle, layer: null, focus: null, ends, links };
+  const moment = mode === 'transit' ? readMoment(args.time, from) : null;
+  // Google answers programs with nothing in Japan, and knows only "now".
   const live =
-    mode === 'car' || mode === 'transit'
+    mode === 'car' || (mode === 'transit' && !moment && !inJapan(from))
       ? await googleRoute(from, to, mode, context)
       : null;
   if (live)
@@ -591,22 +628,27 @@ async function planRoute(args, context) {
       },
       map: { ...whole, tilt: half < 40, line: live.line },
     };
-  const found = { source: 'roads', at: Date.now() };
-  if (mode === 'transit')
+  if (mode === 'transit') {
+    const when = { moment, arriveBy: args.arrive_by === true };
+    const plan = await planTransit(from, to, when, context);
     return {
-      ...found,
-      facts: {
-        ...facts,
-        outcome:
-          'Trains and buses are not known here; the page shows a link to Google Maps with this journey.',
+      source: plan.source ?? 'roads',
+      at: Date.now(),
+      facts: { ...facts, ...plan.facts },
+      map: {
+        ...whole,
+        ...(plan.line ? { tilt: half < 40, line: plan.line } : {}),
+        links: [...plan.links, ...links],
+        embed: plan.embed,
       },
-      map: whole,
     };
+  }
   const route = await routeBetween(from, to, mode, context.ctx);
   if (!route)
     throw new NotFound('There is no road route between these two places.');
   return {
-    ...found,
+    source: 'roads',
+    at: Date.now(),
     facts: {
       ...facts,
       distance_km: route.km,
@@ -615,6 +657,29 @@ async function planRoute(args, context) {
       note: 'Usual time without current traffic.',
     },
     map: { ...whole, tilt: half < 40, line: route.line },
+  };
+}
+
+async function findTownBuses(args, context) {
+  const area = await resolveArea(args, context, AS_NAMED);
+  const company = area && busCompanyAt(area);
+  if (!company)
+    throw new NotFound(
+      'Stop timetables of this town are not known here. With a start and a destination the journey can be looked up.',
+    );
+  const { facts, links } = townBuses(company);
+  return {
+    facts: { ...facts, place: area.name ?? args.place },
+    source: null,
+    at: Date.now(),
+    map: {
+      layer: null,
+      lat: area.lat,
+      lon: area.lon,
+      radiusKm: 1,
+      focus: null,
+      links,
+    },
   };
 }
 
@@ -631,6 +696,7 @@ async function switchLayer(args) {
 const RUN = {
   find_places: findPlaces,
   plan_route: planRoute,
+  town_buses: findTownBuses,
   switch_layer: switchLayer,
   find_flights: findFlights,
   find_earthquakes: findEarthquakes,
