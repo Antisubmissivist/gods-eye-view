@@ -23,24 +23,51 @@ export const MESSAGES = {
   'syncing road network': ['正在同步路网', '道路網を同期中'],
   'loading frames': ['正在加载画面', 'フレーム読込中'],
   'camera grid ready': ['摄像头网格就绪', 'カメラグリッド準備完了'],
-  'Initializing photorealistic world...': ['正在初始化真实感地球…', 'フォトリアル地球を初期化中…'],
-  'Loading the keyless globe...': ['正在加载免密钥地球…', 'キー不要の地球を読込中…'],
+  'Initializing photorealistic world...': [
+    '正在初始化真实感地球…',
+    'フォトリアル地球を初期化中…',
+  ],
+  'Loading the keyless globe...': [
+    '正在加载免密钥地球…',
+    'キー不要の地球を読込中…',
+  ],
   'Initializing systems...': ['系统初始化中…', 'システム初期化中…'],
   'Visible map targets': ['可见地图目标', '表示中のマップ目標'],
-  'Rendered globe frames per second · toggle with `': ['地球渲染帧率 · 按 ` 切换', '地球の描画フレームレート · ` で切替'],
+  'Rendered globe frames per second · toggle with `': [
+    '地球渲染帧率 · 按 ` 切换',
+    '地球の描画フレームレート · ` で切替',
+  ],
   'Globe actions': ['地球操作', '地球の操作'],
-  'Clear selected data layers': ['清除已选数据图层', '選択中のデータレイヤーを解除'],
-  'Turn off all selected data layers': ['关闭所有已选数据图层', '選択中のデータレイヤーをすべてオフ'],
+  'Clear selected data layers': [
+    '清除已选数据图层',
+    '選択中のデータレイヤーを解除',
+  ],
+  'Turn off all selected data layers': [
+    '关闭所有已选数据图层',
+    '選択中のデータレイヤーをすべてオフ',
+  ],
   'Copy share link': ['复制分享链接', '共有リンクをコピー'],
-  'Return map to straight-down view': ['地图恢复正俯视', '真上からの視点に戻す'],
-  'Toggle straight-down and tilted map views': ['切换正俯视 / 倾斜视角', '真上 / 斜め視点を切替'],
+  'Return map to straight-down view': [
+    '地图恢复正俯视',
+    '真上からの視点に戻す',
+  ],
+  'Toggle straight-down and tilted map views': [
+    '切换正俯视 / 倾斜视角',
+    '真上 / 斜め視点を切替',
+  ],
   'Tilt map to oblique view': ['地图倾斜为斜视角', '斜め視点に傾ける'],
   'Reset map to north up': ['地图恢复正北朝上', '北を上に戻す'],
   'Reset map bearing to north': ['地图方位重置为正北', '方位を北にリセット'],
   'Reset to full globe view': ['重置为完整地球视图', '地球全体の表示に戻す'],
-  'Reset camera and return to full globe view': ['重置镜头并回到完整地球', 'カメラをリセットし地球全体に戻る'],
+  'Reset camera and return to full globe view': [
+    '重置镜头并回到完整地球',
+    'カメラをリセットし地球全体に戻る',
+  ],
   'Return UI controls': ['恢复界面控件', 'UI コントロールを戻す'],
-  'Navigation, voice, and visual preset controls': ['导航、语音与视觉预设控件', 'ナビ・音声・ビジュアルプリセット操作'],
+  'Navigation, voice, and visual preset controls': [
+    '导航、语音与视觉预设控件',
+    'ナビ・音声・ビジュアルプリセット操作',
+  ],
   'Expand panel': ['展开面板', 'パネルを展開'],
   'Collapse panel': ['收起面板', 'パネルを折りたたむ'],
   'Flying to': ['正在飞往', '移動中'],
@@ -51,18 +78,31 @@ export const MESSAGES = {
   'MISSION CONTROL': ['任务控制中心', 'ミッションコントロール'],
   'FIRST LAUNCH': ['首次启动', '初回起動'],
   'Choose your first view': ['选择你的第一个视角', '最初のビューを選ぶ'],
-  'It feels like a forbidden cockpit—then you realize the sources are public and the data is real.': [
-    '感觉像闯进了禁区驾驶舱——然后你发现，数据源全是公开的，数据全是真的。',
-    '禁断のコックピットに見える——でも実はソースはすべて公開情報で、データは本物です。',
-  ],
+  'It feels like a forbidden cockpit—then you realize the sources are public and the data is real.':
+    [
+      '感觉像闯进了禁区驾驶舱——然后你发现，数据源全是公开的，数据全是真的。',
+      '禁断のコックピットに見える——でも実はソースはすべて公開情報で、データは本物です。',
+    ],
   'LIVE CONTACTS': ['实时目标', 'ライブコンタクト'],
-  'Aircraft, vessels and nearby intelligence': ['飞机、船只与周边情报', '航空機・船舶・周辺情報'],
+  'Aircraft, vessels and nearby intelligence': [
+    '飞机、船只与周边情报',
+    '航空機・船舶・周辺情報',
+  ],
   'SPACE MISSIONS': ['航天任务', '宇宙ミッション'],
-  'Launches, spacecraft and orbital context': ['发射、航天器与轨道信息', '打ち上げ・宇宙機・軌道情報'],
-  'ENVIRONMENTAL': ['环境灾害', '環境'],
-  'Live earthquakes and active fires, from USGS and NASA': ['实时地震与山火，来自 USGS 和 NASA', 'USGS と NASA による地震・火災のライブ情報'],
+  'Launches, spacecraft and orbital context': [
+    '发射、航天器与轨道信息',
+    '打ち上げ・宇宙機・軌道情報',
+  ],
+  ENVIRONMENTAL: ['环境灾害', '環境'],
+  'Live earthquakes and active fires, from USGS and NASA': [
+    '实时地震与山火，来自 USGS 和 NASA',
+    'USGS と NASA による地震・火災のライブ情報',
+  ],
   'EXPLORE MANUALLY': ['自由探索', '自由に探索'],
-  'Begin with a clean globe': ['从一个干净的地球开始', 'まっさらな地球から始める'],
+  'Begin with a clean globe': [
+    '从一个干净的地球开始',
+    'まっさらな地球から始める',
+  ],
   "Don't show this again": ['不再显示', '今後表示しない'],
   'ESC to dismiss': ['ESC 关闭', 'ESC で閉じる'],
   'ESC to close': ['ESC 关闭', 'ESC で閉じる'],
@@ -78,44 +118,97 @@ export const MESSAGES = {
   'PROVIDER SETTINGS': ['服务商设置', 'プロバイダー設定'],
   'Provider Settings': ['服务商设置', 'プロバイダー設定'],
   'Power up the globe': ['给地球加点料', '地球をパワーアップ'],
-  "The globe already flies keyless. Every key below switches on another real feed — paste one and it's saved into this app's local configuration, then the server restarts itself. Server-side keys stay on this machine; Google Maps and Cesium ion run in the browser and must be provider-restricted. Keys you configured elsewhere are shown but never touched.": [
-    '不填任何密钥，地球也能跑。下面每填一个密钥，就多解锁一路真实数据——粘贴后会存进本机配置，服务器自动重启。服务端密钥只留在这台电脑上；Google Maps 和 Cesium ion 在浏览器里运行，必须到服务商后台做来源限制。在别处配置的密钥只显示，不会被改动。',
-    'キーがなくても地球は動きます。下のキーを 1 つ入れるごとに本物のデータがもう 1 系統有効になります——貼り付けるとこのアプリのローカル設定に保存され、サーバーが自動で再起動します。サーバー側のキーはこのマシンから出ません。Google Maps と Cesium ion はブラウザで動くため、プロバイダー側で利用制限が必須です。他の場所で設定したキーは表示のみで、変更されません。',
-  ],
+  "The globe already flies keyless. Every key below switches on another real feed — paste one and it's saved into this app's local configuration, then the server restarts itself. Server-side keys stay on this machine; Google Maps and Cesium ion run in the browser and must be provider-restricted. Keys you configured elsewhere are shown but never touched.":
+    [
+      '不填任何密钥，地球也能跑。下面每填一个密钥，就多解锁一路真实数据——粘贴后会存进本机配置，服务器自动重启。服务端密钥只留在这台电脑上；Google Maps 和 Cesium ion 在浏览器里运行，必须到服务商后台做来源限制。在别处配置的密钥只显示，不会被改动。',
+      'キーがなくても地球は動きます。下のキーを 1 つ入れるごとに本物のデータがもう 1 系統有効になります——貼り付けるとこのアプリのローカル設定に保存され、サーバーが自動で再起動します。サーバー側のキーはこのマシンから出ません。Google Maps と Cesium ion はブラウザで動くため、プロバイダー側で利用制限が必須です。他の場所で設定したキーは表示のみで、変更されません。',
+    ],
   'SAVE KEYS': ['保存密钥', 'キーを保存'],
-  'The Google Maps key buys the photorealistic planet — everything else stacks on top.': [
-    'Google Maps 密钥解锁真实感地球——其他一切都叠加在它上面。',
-    'Google Maps のキーでフォトリアルな地球に——他はすべてその上に重なります。',
-  ],
+  'The Google Maps key buys the photorealistic planet — everything else stacks on top.':
+    [
+      'Google Maps 密钥解锁真实感地球——其他一切都叠加在它上面。',
+      'Google Maps のキーでフォトリアルな地球に——他はすべてその上に重なります。',
+    ],
   'Close key setup': ['关闭密钥设置', 'キー設定を閉じる'],
   'browser-side': ['浏览器端', 'ブラウザ側'],
   'configured externally': ['外部已配置', '外部で設定済み'],
   'GET KEY ↗': ['获取密钥 ↗', 'キーを取得 ↗'],
   'MANAGE ↗': ['管理 ↗', '管理 ↗'],
-  'REMOVE': ['移除', '削除'],
-  'Metered — a billing-enabled account': ['按量计费——需开通付费账户', '従量課金——課金有効なアカウントが必要'],
-  'Free key — register, paste, done': ['免费密钥——注册、粘贴、搞定', '無料キー——登録して貼るだけ'],
-  'This key runs in the browser by design — restrict it at the provider (see SECURITY.md)': [
-    '此密钥按设计在浏览器中运行——请在服务商处设置限制（见 SECURITY.md）',
-    'このキーは仕様上ブラウザで動きます——プロバイダー側で制限してください（SECURITY.md 参照）',
+  REMOVE: ['移除', '削除'],
+  'Metered — a billing-enabled account': [
+    '按量计费——需开通付费账户',
+    '従量課金——課金有効なアカウントが必要',
   ],
-  'The photorealistic 3D planet + place search': ['真实感 3D 地球 + 地点搜索', 'フォトリアル 3D 地球 + 地点検索'],
-  'Voice control — talk to the planet': ['语音控制——对地球说话', '音声操作——地球に話しかける'],
+  'Free key — register, paste, done': [
+    '免费密钥——注册、粘贴、搞定',
+    '無料キー——登録して貼るだけ',
+  ],
+  'This key runs in the browser by design — restrict it at the provider (see SECURITY.md)':
+    [
+      '此密钥按设计在浏览器中运行——请在服务商处设置限制（见 SECURITY.md）',
+      'このキーは仕様上ブラウザで動きます——プロバイダー側で制限してください（SECURITY.md 参照）',
+    ],
+  'The photorealistic 3D planet + place search': [
+    '真实感 3D 地球 + 地点搜索',
+    'フォトリアル 3D 地球 + 地点検索',
+  ],
+  'Voice control — talk to the planet': [
+    '语音控制——对地球说话',
+    '音声操作——地球に話しかける',
+  ],
   'Live ships, worldwide': ['全球实时船只', '世界中の船舶をライブで'],
   'Live active-fire detections': ['实时山火探测', '火災のリアルタイム検知'],
-  'Real live traffic (keyless runs a simulation)': ['真实实时路况（无密钥时为模拟）', '本物のリアルタイム交通（キーなしはシミュレーション）'],
-  'Bing imagery map stacks + world terrain': ['Bing 影像底图 + 全球地形', 'Bing 画像マップ + 全球地形'],
-  'More flight-polling credits (anonymous works without)': ['更多航班查询额度（匿名也能用）', '航空機取得の枠を拡大（匿名でも動作）'],
-  'Higher space-missions request allowance': ['更高的航天任务请求额度', '宇宙ミッション取得の上限を拡大'],
-  'Paste at least one key first.': ['请先粘贴至少一个密钥。', 'まずキーを 1 つ以上貼り付けてください。'],
+  'Real live traffic (keyless runs a simulation)': [
+    '真实实时路况（无密钥时为模拟）',
+    '本物のリアルタイム交通（キーなしはシミュレーション）',
+  ],
+  'Bing imagery map stacks + world terrain': [
+    'Bing 影像底图 + 全球地形',
+    'Bing 画像マップ + 全球地形',
+  ],
+  'More flight-polling credits (anonymous works without)': [
+    '更多航班查询额度（匿名也能用）',
+    '航空機取得の枠を拡大（匿名でも動作）',
+  ],
+  'Higher space-missions request allowance': [
+    '更高的航天任务请求额度',
+    '宇宙ミッション取得の上限を拡大',
+  ],
+  'Paste at least one key first.': [
+    '请先粘贴至少一个密钥。',
+    'まずキーを 1 つ以上貼り付けてください。',
+  ],
   'Saving…': ['保存中…', '保存中…'],
-  'Saved to your local .env. Live now.': ['已保存到本机 .env。已立即生效。', 'ローカルの .env に保存しました。すぐに反映されました。'],
-  'Saved to your local .env. Rebuilding the site — refresh in about a minute.': ['已保存到本机 .env。正在重建网站——约一分钟后刷新页面。', 'ローカルの .env に保存しました。サイトを再構築中——約 1 分後に再読み込みしてください。'],
-  'Saved to your local .env. Restarting — this page reloads itself.': ['已保存到本机 .env。正在重启——页面会自动刷新。', 'ローカルの .env に保存しました。再起動中——ページは自動で再読み込みされます。'],
-  'Removed from your local .env. Live now.': ['已从本机 .env 移除。已立即生效。', 'ローカルの .env から削除しました。すぐに反映されました。'],
-  'Removed from your local .env. Rebuilding the site — refresh in about a minute.': ['已从本机 .env 移除。正在重建网站——约一分钟后刷新页面。', 'ローカルの .env から削除しました。サイトを再構築中——約 1 分後に再読み込みしてください。'],
-  'Removed from your local .env. Restarting — this page reloads itself.': ['已从本机 .env 移除。正在重启——页面会自动刷新。', 'ローカルの .env から削除しました。再起動中——ページは自動で再読み込みされます。'],
-  'Remove this key from your saved configuration?': ['从已保存配置中移除这个密钥？', '保存済み設定からこのキーを削除しますか？'],
+  'Saved to your local .env. Live now.': [
+    '已保存到本机 .env。已立即生效。',
+    'ローカルの .env に保存しました。すぐに反映されました。',
+  ],
+  'Saved to your local .env. Rebuilding the site — refresh in about a minute.':
+    [
+      '已保存到本机 .env。正在重建网站——约一分钟后刷新页面。',
+      'ローカルの .env に保存しました。サイトを再構築中——約 1 分後に再読み込みしてください。',
+    ],
+  'Saved to your local .env. Restarting — this page reloads itself.': [
+    '已保存到本机 .env。正在重启——页面会自动刷新。',
+    'ローカルの .env に保存しました。再起動中——ページは自動で再読み込みされます。',
+  ],
+  'Removed from your local .env. Live now.': [
+    '已从本机 .env 移除。已立即生效。',
+    'ローカルの .env から削除しました。すぐに反映されました。',
+  ],
+  'Removed from your local .env. Rebuilding the site — refresh in about a minute.':
+    [
+      '已从本机 .env 移除。正在重建网站——约一分钟后刷新页面。',
+      'ローカルの .env から削除しました。サイトを再構築中——約 1 分後に再読み込みしてください。',
+    ],
+  'Removed from your local .env. Restarting — this page reloads itself.': [
+    '已从本机 .env 移除。正在重启——页面会自动刷新。',
+    'ローカルの .env から削除しました。再起動中——ページは自動で再読み込みされます。',
+  ],
+  'Remove this key from your saved configuration?': [
+    '从已保存配置中移除这个密钥？',
+    '保存済み設定からこのキーを削除しますか？',
+  ],
 
   // ── Command dock ────────────────────────────────
   LOCATION: ['位置', '位置'],
@@ -125,28 +218,49 @@ export const MESSAGES = {
   'ON/OFF': ['开/关', 'オン/オフ'],
   'VOICE STANDBY': ['语音待命', '音声待機中'],
   'VOICE CONTROL': ['语音控制', '音声操作'],
-  'Hold Space to speak · tap Space to activate focused controls': ['按住空格说话 · 轻点空格激活当前控件', 'スペース長押しで話す · 短押しでフォーカス中の操作'],
+  'Hold Space to speak · tap Space to activate focused controls': [
+    '按住空格说话 · 轻点空格激活当前控件',
+    'スペース長押しで話す · 短押しでフォーカス中の操作',
+  ],
   'VOICE SYSTEM ERROR': ['语音系统错误', '音声システムエラー'],
   DISMISS: ['关闭', '閉じる'],
-  'Check microphone permission and network access, then try again.': ['请检查麦克风权限和网络后重试。', 'マイクの許可とネットワークを確認して、もう一度お試しください。'],
-  'Voice control — activate to toggle voice; hold Space to speak': ['语音控制——点击开关语音；按住空格说话', '音声操作——クリックでオン/オフ、スペース長押しで話す'],
+  'Check microphone permission and network access, then try again.': [
+    '请检查麦克风权限和网络后重试。',
+    'マイクの許可とネットワークを確認して、もう一度お試しください。',
+  ],
+  'Voice control — activate to toggle voice; hold Space to speak': [
+    '语音控制——点击开关语音；按住空格说话',
+    '音声操作——クリックでオン/オフ、スペース長押しで話す',
+  ],
   'Voice model': ['语音模型', '音声モデル'],
-  'click to switch to mini; applies next session': ['点击切换到 mini；下次会话生效', 'クリックで mini に切替（次回セッションから）'],
+  'click to switch to mini; applies next session': [
+    '点击切换到 mini；下次会话生效',
+    'クリックで mini に切替（次回セッションから）',
+  ],
   CONNECTING: ['连接中', '接続中'],
   LISTENING: ['聆听中', '聞き取り中'],
   EXECUTING: ['执行中', '実行中'],
   ERROR: ['错误', 'エラー'],
   'Voice off': ['语音已关闭', '音声オフ'],
   'Voice active': ['语音已开启', '音声オン'],
-  'Voice could not be started.': ['语音无法启动。', '音声を開始できませんでした。'],
-  'Voice model tier — applies next session': ['语音模型档位——下次会话生效', '音声モデルの段階——次回セッションから'],
+  'Voice could not be started.': [
+    '语音无法启动。',
+    '音声を開始できませんでした。',
+  ],
+  'Voice model tier — applies next session': [
+    '语音模型档位——下次会话生效',
+    '音声モデルの段階——次回セッションから',
+  ],
   'Estimated session cost': ['本次会话预估费用', 'セッション推定コスト'],
   '📍 Location': ['📍 位置', '📍 位置'],
   Landmark: ['地标', 'ランドマーク'],
   'Pin location tray': ['固定位置栏', '位置トレイを固定'],
   'Keep location tray open': ['保持位置栏展开', '位置トレイを開いたままにする'],
   'Search any location': ['搜索任意地点', '任意の場所を検索'],
-  'Search location by name or coordinates': ['按名称或坐标搜索地点', '名前または座標で検索'],
+  'Search location by name or coordinates': [
+    '按名称或坐标搜索地点',
+    '名前または座標で検索',
+  ],
   'Search any location...': ['搜索任意地点…', '場所を検索…'],
   Austin: ['奥斯汀', 'オースティン'],
   'San Francisco': ['旧金山', 'サンフランシスコ'],
@@ -158,26 +272,57 @@ export const MESSAGES = {
   'Washington DC': ['华盛顿', 'ワシントン D.C.'],
   Tallinn: ['塔林', 'タリン'],
   'Pin visual presets': ['固定视觉预设', 'ビジュアルプリセットを固定'],
-  'Keep visual presets open': ['保持视觉预设展开', 'ビジュアルプリセットを開いたままにする'],
+  'Keep visual presets open': [
+    '保持视觉预设展开',
+    'ビジュアルプリセットを開いたままにする',
+  ],
   Normal: ['标准', 'ノーマル'],
   Anime: ['动漫', 'アニメ'],
   Noir: ['黑色电影', 'ノワール'],
   Snow: ['雪景', 'スノー'],
-  'Show the globe without a visual filter.': ['不加滤镜显示地球。', 'フィルターなしで地球を表示。'],
-  'Emulate a green phosphor CRT with scanlines and screen curvature.': ['模拟带扫描线和弧面的绿色荧光 CRT 屏。', '走査線と画面の湾曲がある緑色蛍光 CRT を再現。'],
-  'Simulate night-vision goggles with green intensification and a tube vignette.': ['模拟夜视仪：绿色增强 + 镜筒暗角。', '暗視ゴーグルを再現：緑の増感とチューブ状の周辺減光。'],
-  'Simulate FLIR-style thermal contrast. Turn up Ironbow for color.': ['模拟 FLIR 热成像对比度。调高 Ironbow 可上色。', 'FLIR 風の熱画像コントラストを再現。Ironbow を上げるとカラーに。'],
-  'Apply bright cel-shaded color and illustrated outlines.': ['明亮的赛璐璐上色 + 描边插画风。', '明るいセル調の色と線画風の輪郭を適用。'],
-  'Apply high-contrast monochrome film-noir grading.': ['高对比黑白黑色电影调色。', '高コントラストなモノクロのフィルム・ノワール調。'],
-  'Add a cold, snowy whiteout treatment to the scene.': ['给场景加上冰冷的雪白效果。', '冷たく雪に覆われたホワイトアウト効果を追加。'],
+  'Show the globe without a visual filter.': [
+    '不加滤镜显示地球。',
+    'フィルターなしで地球を表示。',
+  ],
+  'Emulate a green phosphor CRT with scanlines and screen curvature.': [
+    '模拟带扫描线和弧面的绿色荧光 CRT 屏。',
+    '走査線と画面の湾曲がある緑色蛍光 CRT を再現。',
+  ],
+  'Simulate night-vision goggles with green intensification and a tube vignette.':
+    [
+      '模拟夜视仪：绿色增强 + 镜筒暗角。',
+      '暗視ゴーグルを再現：緑の増感とチューブ状の周辺減光。',
+    ],
+  'Simulate FLIR-style thermal contrast. Turn up Ironbow for color.': [
+    '模拟 FLIR 热成像对比度。调高 Ironbow 可上色。',
+    'FLIR 風の熱画像コントラストを再現。Ironbow を上げるとカラーに。',
+  ],
+  'Apply bright cel-shaded color and illustrated outlines.': [
+    '明亮的赛璐璐上色 + 描边插画风。',
+    '明るいセル調の色と線画風の輪郭を適用。',
+  ],
+  'Apply high-contrast monochrome film-noir grading.': [
+    '高对比黑白黑色电影调色。',
+    '高コントラストなモノクロのフィルム・ノワール調。',
+  ],
+  'Add a cold, snowy whiteout treatment to the scene.': [
+    '给场景加上冰冷的雪白效果。',
+    '冷たく雪に覆われたホワイトアウト効果を追加。',
+  ],
 
   // ── Map source ──────────────────────────────────
   'MAP SOURCE': ['地图源', '地図ソース'],
   'Map source': ['地图源', '地図ソース'],
   'Esri Satellite': ['Esri 卫星图', 'Esri 衛星画像'],
   Style: ['风格', 'スタイル'],
-  'add it in Provider Settings': ['请在服务商设置中添加', 'プロバイダー設定で追加してください'],
-  'or a Cesium ion token for the ion-hosted route': ['或提供 Cesium ion token 走 ion 托管线路', 'または ion 経由用の Cesium ion トークン'],
+  'add it in Provider Settings': [
+    '请在服务商设置中添加',
+    'プロバイダー設定で追加してください',
+  ],
+  'or a Cesium ion token for the ion-hosted route': [
+    '或提供 Cesium ion token 走 ion 托管线路',
+    'または ion 経由用の Cesium ion トークン',
+  ],
 
   // ── Data layers ─────────────────────────────────
   'DATA LAYERS': ['数据图层', 'データレイヤー'],
@@ -191,12 +336,18 @@ export const MESSAGES = {
   Transit: ['公共交通', '公共交通'],
   'Bike Share': ['共享单车', 'シェアサイクル'],
   Cameras: ['摄像头', 'カメラ'],
-  'CCTV + Street View fallback': ['CCTV + 街景兜底', 'CCTV + ストリートビュー代替'],
+  'CCTV + Street View fallback': [
+    'CCTV + 街景兜底',
+    'CCTV + ストリートビュー代替',
+  ],
   'Mapped ALPR Cameras': ['已标注车牌识别摄像头', '登録済みナンバー認識カメラ'],
   'community mapped': ['社区标注', 'コミュニティ登録'],
   Infrastructure: ['基础设施', 'インフラ'],
   'Mapped Installations': ['已标注设施', '登録済み施設'],
-  'OpenStreetMap + optional Google Maps Places': ['OpenStreetMap + 可选 Google 地点', 'OpenStreetMap + 任意で Google Places'],
+  'OpenStreetMap + optional Google Maps Places': [
+    'OpenStreetMap + 可选 Google 地点',
+    'OpenStreetMap + 任意で Google Places',
+  ],
   'Data Centers': ['数据中心', 'データセンター'],
   Local: ['本地', 'ローカル'],
   'Submarine Cables': ['海底光缆', '海底ケーブル'],
@@ -264,7 +415,10 @@ export const MESSAGES = {
   Green: ['绿', 'グリーン'],
   Red: ['红', 'レッド'],
   Clear: ['清除', 'クリア'],
-  'Pick a shape, then click the map.': ['先选形状，再点击地图。', '図形を選んでから地図をクリック。'],
+  'Pick a shape, then click the map.': [
+    '先选形状，再点击地图。',
+    '図形を選んでから地図をクリック。',
+  ],
   Celestial: ['天穹', '天球'],
   'Clean UI': ['纯净界面', 'クリーン UI'],
   Bloom: ['泛光', 'ブルーム'],
@@ -278,21 +432,47 @@ export const MESSAGES = {
   'Detection label density': ['检测标签密度', '検出ラベル密度'],
   'Detection label allocation': ['检测标签分配', '検出ラベル配分'],
   'Detection fade distance': ['检测渐隐距离', '検出フェード距離'],
-  'World-overlay fade distance outside the keyhole as a percentage of its radius': ['锁孔外世界叠加层的渐隐距离（占半径百分比）', 'キーホール外のオーバーレイのフェード距離（半径に対する割合）'],
-  'Detection opacity outside the keyhole': ['锁孔外检测不透明度', 'キーホール外の検出不透明度'],
-  'World-overlay label and card opacity beyond the fade distance': ['超出渐隐距离后的标签与卡片不透明度', 'フェード距離より外のラベル・カード不透明度'],
-  '3D aircraft — flat icons zoomed out, 3D models up close': ['3D 飞机——远看平面图标，近看 3D 模型', '3D 航空機——遠景はアイコン、近景は 3D モデル'],
+  'World-overlay fade distance outside the keyhole as a percentage of its radius':
+    [
+      '锁孔外世界叠加层的渐隐距离（占半径百分比）',
+      'キーホール外のオーバーレイのフェード距離（半径に対する割合）',
+    ],
+  'Detection opacity outside the keyhole': [
+    '锁孔外检测不透明度',
+    'キーホール外の検出不透明度',
+  ],
+  'World-overlay label and card opacity beyond the fade distance': [
+    '超出渐隐距离后的标签与卡片不透明度',
+    'フェード距離より外のラベル・カード不透明度',
+  ],
+  '3D aircraft — flat icons zoomed out, 3D models up close': [
+    '3D 飞机——远看平面图标，近看 3D 模型',
+    '3D 航空機——遠景はアイコン、近景は 3D モデル',
+  ],
   '3D model coverage': ['3D 模型覆盖范围', '3D モデルの範囲'],
-  'Scope — the circular viewport mask': ['瞄准镜——圆形视口遮罩', 'スコープ——円形のビューポートマスク'],
+  'Scope — the circular viewport mask': [
+    '瞄准镜——圆形视口遮罩',
+    'スコープ——円形のビューポートマスク',
+  ],
   'Scope edge feather': ['瞄准镜边缘羽化', 'スコープ端のぼかし'],
-  'Scope edge feather as a percentage of the keyhole radius': ['瞄准镜边缘羽化（占锁孔半径百分比）', 'スコープ端のぼかし（キーホール半径に対する割合）'],
-  'Draw on the world — click vertices, double-click or Enter to finish, Esc to cancel': ['在地球上绘制——点击放顶点，双击或回车完成，Esc 取消', '地球に描く——クリックで頂点、ダブルクリックか Enter で完了、Esc で取消'],
+  'Scope edge feather as a percentage of the keyhole radius': [
+    '瞄准镜边缘羽化（占锁孔半径百分比）',
+    'スコープ端のぼかし（キーホール半径に対する割合）',
+  ],
+  'Draw on the world — click vertices, double-click or Enter to finish, Esc to cancel':
+    [
+      '在地球上绘制——点击放顶点，双击或回车完成，Esc 取消',
+      '地球に描く——クリックで頂点、ダブルクリックか Enter で完了、Esc で取消',
+    ],
   'Shape to draw': ['要绘制的形状', '描く図形'],
   'Label for the drawn shape': ['图形标签', '図形のラベル'],
   'Label (optional)': ['标签（可选）', 'ラベル（任意）'],
   'Colour of the drawn shape': ['图形颜色', '図形の色'],
   'Remove every mark from the board': ['清除所有标记', 'すべてのマークを削除'],
-  'Celestial ring — reveal the full globe': ['天穹环——显示完整地球', '天球リング——地球全体を表示'],
+  'Celestial ring — reveal the full globe': [
+    '天穹环——显示完整地球',
+    '天球リング——地球全体を表示',
+  ],
   'Hide UI chrome': ['隐藏界面框架', 'UI を隠す'],
   'Bloom / Glow': ['泛光 / 辉光', 'ブルーム / グロー'],
   'Bloom intensity': ['泛光强度', 'ブルーム強度'],
@@ -302,8 +482,14 @@ export const MESSAGES = {
   // ── CCTV ────────────────────────────────────────
   SOURCE: ['来源', 'ソース'],
   UNKNOWN: ['未知', '不明'],
-  'Enable CCTV to load camera intersections': ['开启 CCTV 以加载路口摄像头', 'CCTV を有効にして交差点カメラを読込'],
-  'Enable CCTV to start camera-linked intelligence summaries.': ['开启 CCTV 以生成摄像头关联的情报摘要。', 'CCTV を有効にするとカメラ連動の情報サマリーが始まります。'],
+  'Enable CCTV to load camera intersections': [
+    '开启 CCTV 以加载路口摄像头',
+    'CCTV を有効にして交差点カメラを読込',
+  ],
+  'Enable CCTV to start camera-linked intelligence summaries.': [
+    '开启 CCTV 以生成摄像头关联的情报摘要。',
+    'CCTV を有効にするとカメラ連動の情報サマリーが始まります。',
+  ],
   'CCTV OFF': ['CCTV 关', 'CCTV オフ'],
   NEAREST: ['最近', '最寄り'],
   FOCUS: ['聚焦', 'フォーカス'],
@@ -318,18 +504,49 @@ export const MESSAGES = {
   'SAVE CAL': ['保存校准', '校正を保存'],
   'RESET CAL': ['重置校准', '校正をリセット'],
   'SCENE SUMMARY': ['场景摘要', 'シーン概要'],
-  'No cameras available in catalog.': ['目录中没有可用摄像头。', 'カタログに利用可能なカメラがありません。'],
+  'No cameras available in catalog.': [
+    '目录中没有可用摄像头。',
+    'カタログに利用可能なカメラがありません。',
+  ],
   'CCTV camera': ['CCTV 摄像头', 'CCTV カメラ'],
   'CCTV feed frame': ['CCTV 画面', 'CCTV 映像フレーム'],
-  'Drag the camera in the world: rings rotate, arrows move, handles set range/FOV': ['在场景中拖动摄像头：圆环旋转、箭头移动、手柄调距离/视场角', 'カメラをドラッグ：リングで回転、矢印で移動、ハンドルで距離/画角'],
-  'Camera pose — click a value to type': ['摄像头姿态——点击数值可输入', 'カメラ姿勢——値をクリックして入力'],
-  'Heading (compass °) — click to type': ['航向（罗盘 °）——点击输入', '方位（°）——クリックして入力'],
-  'Pitch (° up/down) — click to type': ['俯仰（° 上/下）——点击输入', 'ピッチ（° 上下）——クリックして入力'],
-  'Horizontal FOV (°) — click to type': ['水平视场角（°）——点击输入', '水平画角（°）——クリックして入力'],
-  'Range / monitor-plane distance (m) — click to type': ['距离 / 监视平面距离（米）——点击输入', '距離 / モニター面距離（m）——クリックして入力'],
-  'Mount height above ground (m) — click to type': ['安装离地高度（米）——点击输入', '設置高さ（m）——クリックして入力'],
-  'North offset from catalog position (m) — click to type': ['相对目录位置的北向偏移（米）——点击输入', 'カタログ位置からの北方向オフセット（m）——クリックして入力'],
-  'East offset from catalog position (m) — click to type': ['相对目录位置的东向偏移（米）——点击输入', 'カタログ位置からの東方向オフセット（m）——クリックして入力'],
+  'Drag the camera in the world: rings rotate, arrows move, handles set range/FOV':
+    [
+      '在场景中拖动摄像头：圆环旋转、箭头移动、手柄调距离/视场角',
+      'カメラをドラッグ：リングで回転、矢印で移動、ハンドルで距離/画角',
+    ],
+  'Camera pose — click a value to type': [
+    '摄像头姿态——点击数值可输入',
+    'カメラ姿勢——値をクリックして入力',
+  ],
+  'Heading (compass °) — click to type': [
+    '航向（罗盘 °）——点击输入',
+    '方位（°）——クリックして入力',
+  ],
+  'Pitch (° up/down) — click to type': [
+    '俯仰（° 上/下）——点击输入',
+    'ピッチ（° 上下）——クリックして入力',
+  ],
+  'Horizontal FOV (°) — click to type': [
+    '水平视场角（°）——点击输入',
+    '水平画角（°）——クリックして入力',
+  ],
+  'Range / monitor-plane distance (m) — click to type': [
+    '距离 / 监视平面距离（米）——点击输入',
+    '距離 / モニター面距離（m）——クリックして入力',
+  ],
+  'Mount height above ground (m) — click to type': [
+    '安装离地高度（米）——点击输入',
+    '設置高さ（m）——クリックして入力',
+  ],
+  'North offset from catalog position (m) — click to type': [
+    '相对目录位置的北向偏移（米）——点击输入',
+    'カタログ位置からの北方向オフセット（m）——クリックして入力',
+  ],
+  'East offset from catalog position (m) — click to type': [
+    '相对目录位置的东向偏移（米）——点击输入',
+    'カタログ位置からの東方向オフセット（m）——クリックして入力',
+  ],
 
   // ── Context panel ───────────────────────────────
   CONTEXT: ['情境', 'コンテキスト'],
@@ -344,26 +561,42 @@ export const MESSAGES = {
   COCKPIT: ['驾驶舱', 'コックピット'],
   'SEARCH NEARBY SITES': ['搜索附近地点', '周辺施設を検索'],
   'CONTACTS CONTEXT OFF': ['周边目标已关闭', 'コンタクト オフ'],
-  'SELECT CONTACTS TO LOAD OBSERVED / MAPPED PROXIMITY': ['选择周边目标以加载实测 / 标注的邻近数据', 'コンタクトを選ぶと観測 / 登録済みの近接データを読込'],
+  'SELECT CONTACTS TO LOAD OBSERVED / MAPPED PROXIMITY': [
+    '选择周边目标以加载实测 / 标注的邻近数据',
+    'コンタクトを選ぶと観測 / 登録済みの近接データを読込',
+  ],
   'AVAILABLE MISSIONS': ['可选任务', '利用可能なミッション'],
   'Available Space Missions': ['可选航天任务', '利用可能な宇宙ミッション'],
   'SELECT A MISSION TO INSPECT': ['选择一个任务查看', 'ミッションを選んで確認'],
-  'LOADING 30-DAY MISSION INDEX': ['正在加载 30 天任务索引', '30日分のミッション一覧を読込中'],
+  'LOADING 30-DAY MISSION INDEX': [
+    '正在加载 30 天任务索引',
+    '30日分のミッション一覧を読込中',
+  ],
   'TAB PREVIEWS': ['TAB 预览', 'TAB でプレビュー'],
   'ENTER / SPACE SELECTS': ['回车 / 空格 选择', 'Enter / Space で選択'],
-  'Cycles the nearest contacts of whatever type you select — planes, vessels, installations. Satellites track independently.': [
-    '按你选的类型（飞机、船只、设施）轮换最近的目标。卫星独立追踪。',
-    '選んだ種類（航空機・船舶・施設）の最寄りコンタクトを順に表示。衛星は別途追跡されます。',
-  ],
+  'Cycles the nearest contacts of whatever type you select — planes, vessels, installations. Satellites track independently.':
+    [
+      '按你选的类型（飞机、船只、设施）轮换最近的目标。卫星独立追踪。',
+      '選んだ種類（航空機・船舶・施設）の最寄りコンタクトを順に表示。衛星は別途追跡されます。',
+    ],
   'Contact Context actions': ['周边目标操作', 'コンタクト操作'],
-  'Reclassify tracked contact as TR-3B': ['把追踪目标重新归类为 TR-3B', '追跡中のコンタクトを TR-3B に再分類'],
+  'Reclassify tracked contact as TR-3B': [
+    '把追踪目标重新归类为 TR-3B',
+    '追跡中のコンタクトを TR-3B に再分類',
+  ],
   'Reclassify as TR-3B': ['重新归类为 TR-3B', 'TR-3B に再分類'],
 
   // ── Radio ───────────────────────────────────────
   'STATION TAG': ['电台标签', '局タグ'],
   'NO STATION SELECTED': ['未选择电台', '局が未選択'],
-  'Choose a globe marker or use next.': ['点地球上的标记，或点"下一个"。', '地球上のマーカーを選ぶか「次へ」を使ってください。'],
-  'Enable Radio, then choose a globe marker or use next.': ['先开启电台，再点地球上的标记或"下一个"。', 'ラジオを有効にし、マーカーを選ぶか「次へ」を使ってください。'],
+  'Choose a globe marker or use next.': [
+    '点地球上的标记，或点"下一个"。',
+    '地球上のマーカーを選ぶか「次へ」を使ってください。',
+  ],
+  'Enable Radio, then choose a globe marker or use next.': [
+    '先开启电台，再点地球上的标记或"下一个"。',
+    'ラジオを有効にし、マーカーを選ぶか「次へ」を使ってください。',
+  ],
   'DIRECTORY BAND': ['目录频段', 'ディレクトリ帯域'],
   'DRAG TO TUNE': ['拖动调台', 'ドラッグで選局'],
   ALL: ['全部', 'すべて'],
@@ -374,17 +607,24 @@ export const MESSAGES = {
   'Radio off': ['电台已关闭', 'ラジオ オフ'],
   'STATION SITE': ['电台所在地', '局の所在地'],
   DIRECTORY: ['目录', 'ディレクトリ'],
-  'Audio connects directly to the broadcaster after you press play. Your IP is visible to that broadcaster.': [
-    '按下播放后，音频直接连到电台服务器，对方能看到你的 IP。',
-    '再生を押すと音声は放送局に直接接続され、あなたの IP が放送局から見えます。',
-  ],
+  'Audio connects directly to the broadcaster after you press play. Your IP is visible to that broadcaster.':
+    [
+      '按下播放后，音频直接连到电台服务器，对方能看到你的 IP。',
+      '再生を押すと音声は放送局に直接接続され、あなたの IP が放送局から見えます。',
+    ],
   'Internet radio companion': ['网络电台', 'インターネットラジオ'],
   'Filter stations by station tag': ['按标签筛选电台', 'タグで局を絞り込む'],
-  'Tune available internet radio stations': ['调到可用的网络电台', '利用可能なネットラジオ局を選局'],
+  'Tune available internet radio stations': [
+    '调到可用的网络电台',
+    '利用可能なネットラジオ局を選局',
+  ],
   'Radio playback': ['电台播放', 'ラジオ再生'],
   'Previous filtered station': ['上一个筛选电台', '前の局（絞り込み）'],
   'Next filtered station': ['下一个筛选电台', '次の局（絞り込み）'],
-  'Previous filtered radio station': ['上一个筛选电台', '前のラジオ局（絞り込み）'],
+  'Previous filtered radio station': [
+    '上一个筛选电台',
+    '前のラジオ局（絞り込み）',
+  ],
   'Next filtered radio station': ['下一个筛选电台', '次のラジオ局（絞り込み）'],
   'Play nearest radio station': ['播放最近的电台', '最寄りのラジオ局を再生'],
   'Play selected radio station': ['播放所选电台', '選択中のラジオ局を再生'],
@@ -394,10 +634,19 @@ export const MESSAGES = {
   'Previous station': ['上一个电台', '前の局'],
   'Next station': ['下一个电台', '次の局'],
   'Enable Radio': ['开启电台', 'ラジオを有効化'],
-  'Open compact Radio controls': ['打开迷你电台控件', 'コンパクトなラジオ操作を開く'],
+  'Open compact Radio controls': [
+    '打开迷你电台控件',
+    'コンパクトなラジオ操作を開く',
+  ],
   'Compact Radio controls': ['迷你电台控件', 'コンパクトなラジオ操作'],
-  'Open detailed Radio controls': ['打开完整电台控件', '詳細なラジオ操作を開く'],
-  'Close compact Radio controls': ['关闭迷你电台控件', 'コンパクトなラジオ操作を閉じる'],
+  'Open detailed Radio controls': [
+    '打开完整电台控件',
+    '詳細なラジオ操作を開く',
+  ],
+  'Close compact Radio controls': [
+    '关闭迷你电台控件',
+    'コンパクトなラジオ操作を閉じる',
+  ],
   'Compact Radio volume': ['迷你电台音量', 'コンパクトなラジオ音量'],
   'Go to expanded Radio section': ['跳到完整电台区', 'ラジオ詳細へ移動'],
   'Radio section': ['电台区', 'ラジオ欄'],
@@ -442,7 +691,10 @@ export const MESSAGES = {
   WIND: ['风', '風'],
   SKY: ['天空', '空'],
   PRECIP: ['降水', '降水'],
-  'Weather data by Open-Meteo.com': ['天气数据来自 Open-Meteo.com', '気象データ：Open-Meteo.com'],
+  'Weather data by Open-Meteo.com': [
+    '天气数据来自 Open-Meteo.com',
+    '気象データ：Open-Meteo.com',
+  ],
   'SOURCE-BACKED EVENTS': ['有来源的事件', '出典付きイベント'],
   'NO SYNTHETIC NEWS': ['不含合成新闻', '合成ニュースなし'],
   SIG: ['信号', '信号'],
@@ -456,9 +708,15 @@ export const MESSAGES = {
   'Aircraft cockpit view': ['飞机驾驶舱视角', '航空機コックピット視点'],
   'Estimated destination direction': ['预估目的地方向', '推定目的地の方向'],
   'Cockpit vision style': ['驾驶舱视觉风格', 'コックピットの映像スタイル'],
-  'Previous cockpit vision style': ['上一个驾驶舱视觉风格', '前のコックピット映像スタイル'],
+  'Previous cockpit vision style': [
+    '上一个驾驶舱视觉风格',
+    '前のコックピット映像スタイル',
+  ],
   'Previous vision style': ['上一个视觉风格', '前の映像スタイル'],
-  'Next cockpit vision style': ['下一个驾驶舱视觉风格', '次のコックピット映像スタイル'],
+  'Next cockpit vision style': [
+    '下一个驾驶舱视觉风格',
+    '次のコックピット映像スタイル',
+  ],
   'Next vision style': ['下一个视觉风格', '次の映像スタイル'],
   'Current aircraft heading': ['当前飞机航向', '現在の機首方位'],
   'Contact cockpit summary': ['目标驾驶舱摘要', 'コンタクト概要'],
@@ -468,16 +726,26 @@ export const MESSAGES = {
   'Collapse Contact panel': ['收起目标面板', 'コンタクトパネルを折りたたむ'],
   'Collapse contact panel': ['收起目标面板', 'コンタクトパネルを折りたたむ'],
   'Nearby cohort counts': ['周边同类数量', '周辺の同種数'],
-  'Enable cockpit weather effects': ['开启驾驶舱天气效果', 'コックピットの天候効果を有効化'],
-  'Cockpit briefing carousel': ['驾驶舱简报轮播', 'コックピット・ブリーフィング'],
+  'Enable cockpit weather effects': [
+    '开启驾驶舱天气效果',
+    'コックピットの天候効果を有効化',
+  ],
+  'Cockpit briefing carousel': [
+    '驾驶舱简报轮播',
+    'コックピット・ブリーフィング',
+  ],
   'Cockpit briefing controls': ['驾驶舱简报控件', 'ブリーフィング操作'],
   'Previous briefing page': ['上一页简报', '前のブリーフィング'],
   'Next briefing page': ['下一页简报', '次のブリーフィング'],
-  'Cycle briefing pages automatically every 9 seconds (Signals → News → Local). Pauses while you hover or focus the panel. Live signal data refreshes continuously either way.': [
-    '每 9 秒自动轮换简报页（信号 → 新闻 → 本地）。鼠标悬停或聚焦时暂停。实时信号数据始终持续刷新。',
-    '9 秒ごとにブリーフィングを自動切替（信号 → ニュース → ローカル）。ホバー中・フォーカス中は停止。ライブ信号は常に更新されます。',
+  'Cycle briefing pages automatically every 9 seconds (Signals → News → Local). Pauses while you hover or focus the panel. Live signal data refreshes continuously either way.':
+    [
+      '每 9 秒自动轮换简报页（信号 → 新闻 → 本地）。鼠标悬停或聚焦时暂停。实时信号数据始终持续刷新。',
+      '9 秒ごとにブリーフィングを自動切替（信号 → ニュース → ローカル）。ホバー中・フォーカス中は停止。ライブ信号は常に更新されます。',
+    ],
+  'Collapse cockpit briefing panel': [
+    '收起驾驶舱简报',
+    'ブリーフィングを折りたたむ',
   ],
-  'Collapse cockpit briefing panel': ['收起驾驶舱简报', 'ブリーフィングを折りたたむ'],
   'Collapse briefing panel': ['收起简报', 'ブリーフィングを折りたたむ'],
   'Expand cockpit briefing panel': ['展开驾驶舱简报', 'ブリーフィングを展開'],
   'Expand briefing panel': ['展开简报', 'ブリーフィングを展開'],
@@ -487,16 +755,27 @@ export const MESSAGES = {
   'Show Live Signals': ['显示实时信号', 'ライブ信号を表示'],
   'Show Regional News': ['显示本地新闻', '地域ニュースを表示'],
   'Show Local Info': ['显示本地信息', 'ローカル情報を表示'],
-  'Cockpit display and Radio controls': ['驾驶舱显示与电台控件', 'コックピット表示とラジオ操作'],
+  'Cockpit display and Radio controls': [
+    '驾驶舱显示与电台控件',
+    'コックピット表示とラジオ操作',
+  ],
   'Cockpit display options': ['驾驶舱显示选项', 'コックピット表示オプション'],
-  'Cockpit compact Radio controls': ['驾驶舱迷你电台控件', 'コックピットのラジオ操作'],
+  'Cockpit compact Radio controls': [
+    '驾驶舱迷你电台控件',
+    'コックピットのラジオ操作',
+  ],
   'Cockpit Radio volume': ['驾驶舱电台音量', 'コックピットのラジオ音量'],
   'Cockpit Radio controls': ['驾驶舱电台控件', 'コックピットのラジオ操作'],
   'View switcher': ['视角切换', '視点切替'],
-  'Reset cockpit to full globe view': ['驾驶舱重置为完整地球', 'コックピットを地球全体表示に戻す'],
-  'Exit cockpit and return to full globe view': ['退出驾驶舱并回到完整地球', 'コックピットを出て地球全体に戻る'],
+  'Reset cockpit to full globe view': [
+    '驾驶舱重置为完整地球',
+    'コックピットを地球全体表示に戻す',
+  ],
+  'Exit cockpit and return to full globe view': [
+    '退出驾驶舱并回到完整地球',
+    'コックピットを出て地球全体に戻る',
+  ],
   'Exit cockpit view': ['退出驾驶舱视角', 'コックピット視点を終了'],
-
 };
 
 /**
@@ -545,9 +824,17 @@ export const RULES = [
     zh: '$1 公里范围内最近的未看目标',
     ja: '$1 km 圏内で最寄りの未確認コンタクト',
   },
-  { re: /^CONTACTS · (\d+) KM$/, zh: '周边目标 · $1 公里', ja: 'コンタクト · $1 km' },
+  {
+    re: /^CONTACTS · (\d+) KM$/,
+    zh: '周边目标 · $1 公里',
+    ja: 'コンタクト · $1 km',
+  },
   { re: /^GROUND SPEED · KTS$/, zh: '地速 · 节', ja: '対地速度 · kt' },
   { re: /^ALTITUDE · FT$/, zh: '高度 · 英尺', ja: '高度 · ft' },
   { re: /^Flying to (.+)\.\.\.$/, zh: '正在飞往 $1…', ja: '$1 へ移動中…' },
-  { re: /^Save failed \((\d+)\)\.$/, zh: '保存失败（$1）。', ja: '保存に失敗しました（$1）。' },
+  {
+    re: /^Save failed \((\d+)\)\.$/,
+    zh: '保存失败（$1）。',
+    ja: '保存に失敗しました（$1）。',
+  },
 ];

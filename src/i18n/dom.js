@@ -49,7 +49,8 @@ function translateTree(root) {
   if (root.nodeType !== Node.ELEMENT_NODE) return;
   if (skipped(root)) return;
   translateAttributes(root);
-  for (const element of root.querySelectorAll('*')) translateAttributes(element);
+  for (const element of root.querySelectorAll('*'))
+    translateAttributes(element);
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node; node = walker.nextNode())
     translateTextNode(node);

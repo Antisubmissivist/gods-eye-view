@@ -489,6 +489,8 @@
       "src/data/layerState.js",
       "src/data/militaryAwarenessEngine.js",
       "src/data/scenePick.js",
+      "src/i18n/messages.js",
+      "src/i18n/translate.js",
       "src/keySetupCore.mjs",
       "src/loadingFeedback.js",
       "src/locationStatus.js",
@@ -1156,6 +1158,8 @@
       "./voice/realtime-session"
     ],
     "modules": [
+      "src/publicAsset.js",
+      "src/voice/opencodeVoiceSession.js",
       "src/voice/realtimeController.js",
       "src/voice/realtimeBackend.js",
       "src/voice/control.js",
@@ -1200,6 +1204,10 @@
       "./standalone/catalog"
     ],
     "modules": [
+      "src/i18n/translate.js",
+      "src/i18n/messages.js",
+      "src/voice/opencodeVoiceSession.js",
+      "src/publicAsset.js",
       "src/scenes/nepalEvidencePack.js",
       "src/data/bhoteKoshiEvent.js",
       "src/data/bhoteKoshiEmbeddedMedia.js",
@@ -2421,6 +2429,7 @@
   "voice-session-controls": {
     "exports": ["./voice/session-controls"],
     "modules": [
+      "src/publicAsset.js",
       "src/voice/sessionCommands.js",
       "src/voice/session.js",
       "src/voice/control.js"

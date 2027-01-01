@@ -12,7 +12,6 @@ import { readEnvironmentSource as readPinokioEnvironmentSource } from '../../scr
 import fs from 'node:fs';
 import { parseEnv as parseDotenvText } from 'node:util';
 import { randomUUID } from 'node:crypto';
-import { spawn } from 'node:child_process';
 import { hardenCredentialFile } from './key-setup-hardening.mjs';
 
 /**
@@ -146,70 +145,6 @@ function keySetupEndpoint({ sourceRoot = defaultSourceRoot } = {}) {
       proxyHeaders: req.headers || {},
       env: process.env,
     });
-  /**
-   * antist.ai host patch — the public site's gate.
-   *
-   * Loopback requests keep the upstream gate above untouched. Requests that
-   * came through the tunnel are already authenticated upstream: Cloudflare
-   * Access admits only Antist at antist.ai, and gev.antist.ai only admits the
-   * gateway's service token. So a proxied request needs no second password —
-   * only the CSRF guards: an exact https://antist.ai Origin and a JSON body.
-   */
-  const PUBLIC_ORIGIN = 'https://antist.ai';
-  const isProxied = (req) =>
-    Boolean(req.headers?.['cf-connecting-ip'] || req.headers?.['cf-ray']);
-  const publicAdmit = (req) => {
-    const local = admit(req);
-    if (local.ok || !isProxied(req)) return local;
-    if (req.method === 'GET') return { ok: true };
-    if (req.headers.origin !== PUBLIC_ORIGIN)
-      return { ok: false, status: 403, error: 'Provider Settings requires the site Origin' };
-    if (!String(req.headers['content-type'] || '').startsWith('application/json'))
-      return { ok: false, status: 415, error: 'Provider Settings requires JSON' };
-    return { ok: true };
-  };
-  // Browser-side keys are baked into the bundle at build time; a preview
-  // server cannot restart itself, so hand off to a detached rebuild script.
-  const BROWSER_SIDE = new Set(['GOOGLE_MAPS_API_KEY', 'CESIUM_ION_TOKEN']);
-  const scheduleRebuild = () => {
-    const script = path.join(sourceRoot, 'scripts', 'origin-rebuild.ps1');
-    const logFile = path.join(sourceRoot, 'logs', 'origin-up.log');
-    const note = (msg) => {
-      const stamp = new Date().toISOString().replace('T', ' ').slice(0, 19);
-      try {
-        fs.appendFileSync(logFile, `[${stamp}] rebuild-trigger: ${msg}\n`);
-      } catch {
-        // Logging must never break a save.
-      }
-      console.warn(`[KeySetup] ${msg}`);
-    };
-    if (!fs.existsSync(script)) {
-      note(`FAIL: ${script} missing`);
-      return false;
-    }
-    // ⛔ Two traps found 2026-09-23, both silent:
-    //    1. bare 'powershell.exe' → ENOENT (the preview's PATH lacks System32);
-    //    2. an async Node spawn of powershell.exe never runs the script here,
-    //       while wscript.exe spawned async does. So: absolute wscript path →
-    //       scripts/origin-rebuild-hidden.vbs → hidden PowerShell.
-    const launcher = path.join(sourceRoot, 'scripts', 'origin-rebuild-hidden.vbs');
-    const exe = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'wscript.exe');
-    try {
-      const child = spawn(exe, ['//B', '//Nologo', launcher], {
-        cwd: sourceRoot,
-        detached: true,
-        stdio: 'ignore',
-        windowsHide: true,
-      });
-      child.on('error', (error) => note(`FAIL: spawn ${error.message}`));
-      child.unref();
-      note(`spawned pid ${child.pid ?? '?'}`);
-      return Boolean(child.pid);
-    } catch (error) {
-      note(`FAIL: spawn threw ${error?.message || error}`);
-      return false;
-    }
-  };
   // Is this env var supplied by a workflow OTHER than this panel's store? Boot
   // provenance closes the equal-value ambiguity: an exported X remains
   // external even when the editable store independently contains X.
@@ -300,19 +235,20 @@ function keySetupEndpoint({ sourceRoot = defaultSourceRoot } = {}) {
       throw error;
     }
   };
-  /**
-   * Install both endpoints on a Vite dev OR preview server's middleware stack.
-   *
-   * ⛔ 上游只给 dev 挂（apply 里排除 isPreview），但本项目的公开站跑的是 `vite preview`，
-   *    于是强化面板在线上永远"没做"。挂上它是安全的：admit() 会拒绝一切带代理头的
-   *    请求（cf-connecting-ip / cf-ray / x-forwarded-for …），隧道过来的流量一律 403，
-   *    只有真正从本机直连的请求能写 .env。
-   */
-  function installKeySetup(server) {
+  return {
+    name: 'gev-key-setup',
+    // serve AND not preview: `vite preview` resolves with command 'serve' too,
+    // so a bare apply:'serve' would still configure under preview. The endpoints
+    // only install via configureServer (never configurePreviewServer), so they
+    // are absent from preview today — but pinning apply here makes that a
+    // guarantee rather than an accident of which hook a future edit uses.
+    apply: (_config, { command, isPreview }) =>
+      command === 'serve' && !isPreview,
+    configureServer(server) {
       server.middlewares.use('/api/setup/status', (req, res) => {
         if (req.method !== 'GET')
           return respond(res, 405, { error: 'Method not allowed' });
-        const admission = publicAdmit(req);
+        const admission = admit(req);
         if (!admission.ok)
           return respond(res, admission.status, { error: admission.error });
         respond(res, 200, providerStatus());
@@ -320,7 +256,7 @@ function keySetupEndpoint({ sourceRoot = defaultSourceRoot } = {}) {
       server.middlewares.use('/api/setup/keys', (req, res) => {
         if (req.method !== 'POST')
           return respond(res, 405, { error: 'Method not allowed' });
-        const admission = publicAdmit(req);
+        const admission = admit(req);
         if (!admission.ok)
           return respond(res, admission.status, { error: admission.error });
         let body = '';
@@ -383,23 +319,14 @@ function keySetupEndpoint({ sourceRoot = defaultSourceRoot } = {}) {
           for (const [name, value] of Object.entries(verdict.updates)) {
             process.env[name] = value === null ? '' : value;
           }
-          const isPreview = typeof server.restart !== 'function';
-          const rebuilding =
-            isPreview &&
-            Object.keys(verdict.updates).some((name) => BROWSER_SIDE.has(name)) &&
-            scheduleRebuild();
           respond(res, 200, {
             ok: true,
             saved: Object.keys(verdict.updates),
             status: providerStatus(),
-            restarting: !isPreview,
-            rebuilding,
+            restarting: true,
           });
           // One deliberate restart, after the response has flushed. Vite's own
           // .env watcher may fire too; a second queued restart is harmless.
-          // ⛔ `vite preview` 的 server 没有 restart()：不判类型直接调用会抛 TypeError，
-          //    而它发生在 setTimeout 里、.catch 抓不到 → 会直接干掉整个 origin 进程。
-          if (isPreview) return;
           setTimeout(() => {
             server.restart().catch((error) => {
               console.warn(
@@ -410,17 +337,6 @@ function keySetupEndpoint({ sourceRoot = defaultSourceRoot } = {}) {
           }, 250);
         });
       });
-  }
-
-  return {
-    name: 'gev-key-setup',
-    // Mounted for dev AND preview (see installKeySetup above).
-    apply: (_config, { command }) => command === 'serve',
-    configureServer(server) {
-      installKeySetup(server);
-    },
-    configurePreviewServer(server) {
-      installKeySetup(server);
     },
   };
 }

@@ -8,8 +8,8 @@
  * 幂等：已经带 base 前缀的路径原样返回，所以可以反复调用。
  */
 export function publicAsset(path) {
-	if (!path) return path;
-	const base = `${import.meta.env?.BASE_URL ?? "/"}`;
-	if (base === "/" || path.startsWith(base)) return path;
-	return path.startsWith("/") ? base.replace(/\/$/, "") + path : base + path;
+  if (!path) return path;
+  const base = `${import.meta.env?.BASE_URL ?? '/'}`;
+  if (base === '/' || path.startsWith(base)) return path;
+  return path.startsWith('/') ? base.replace(/\/$/, '') + path : base + path;
 }
