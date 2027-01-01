@@ -104,6 +104,11 @@ export function createMarkers({ scene, draw }) {
   const quakes = collection();
   const flights = collection();
   const scratch = new Cesium.Cartesian3();
+  /** A small globe needs small marks, or they cover the land under them. */
+  const fit = () => {
+    const { clientWidth, clientHeight } = scene.canvas;
+    return Cesium.Math.clamp(Math.min(clientWidth, clientHeight) / 800, 0.5, 1);
+  };
   let fleet = [];
   let fleetAt = 0;
   let chosen = null;
@@ -140,13 +145,14 @@ export function createMarkers({ scene, draw }) {
   return {
     setFires(cells) {
       fires.removeAll();
+      const size = fit();
       for (const [lon, lat, count, megawatts] of cells) {
         const heat = Math.min(1, Math.log10(1 + megawatts) / 3.6);
         fires.add({
           position: Cesium.Cartesian3.fromDegrees(lon, lat, 2000),
           image: EMBER,
           imageId: 'ember',
-          scale: 0.05 + heat ** 2 * 0.26,
+          scale: (0.05 + heat ** 2 * 0.26) * size,
           color: FIRE.withAlpha(0.25 + heat * 0.7),
           scaleByDistance: new Cesium.NearFarScalar(8e5, 2.6, 1.1e7, 1),
           id: { kind: 'fire', lat, lon, count, megawatts },
@@ -156,13 +162,14 @@ export function createMarkers({ scene, draw }) {
     },
     setQuakes(list) {
       quakes.removeAll();
+      const size = fit();
       // Strongest last, so it is drawn on top.
       for (const quake of [...list].sort((a, b) => a.magnitude - b.magnitude))
         quakes.add({
           position: Cesium.Cartesian3.fromDegrees(quake.lon, quake.lat, 4000),
           image: RING,
           imageId: 'ring',
-          scale: 0.1 + Math.max(0, quake.magnitude - 2) ** 1.5 * 0.1,
+          scale: (0.1 + Math.max(0, quake.magnitude - 2) ** 1.5 * 0.1) * size,
           color: AMBER.withAlpha(quake.magnitude >= 4.5 ? 1 : 0.6),
           id: { kind: 'quake', quake },
         });
