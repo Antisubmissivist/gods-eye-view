@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <title>God's Eye: ask the Earth</title>
+    <meta
+      name="description"
+      content="Ask a question and watch the globe answer it: aircraft in the air, earthquakes and fires, from live public data, in English, Chinese and Japanese."
+    />
+    <meta name="theme-color" content="#05070a" />
+    <link rel="canonical" href="https://antist.ai/gods-eye/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://antist.ai/gods-eye/" />
+    <meta property="og:title" content="God's Eye: ask the Earth" />
+    <meta
+      property="og:description"
+      content="Aircraft, earthquakes and fires, live. Ask, and the globe answers."
+    />
+    <meta
+      property="og:image"
+      content="https://antist.ai/gods-eye/preview.jpg"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script>
+      // Links shared from the classic cockpit keep opening the exact view.
+      if (location.hash.startsWith('#v='))
+        location.replace(
+          '/gods-eye/classic/' + location.search + location.hash,
+        );
+    </script>
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link
+      rel="preload"
+      href="/fonts/archivo.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      href="/gods-eye/cesium/Cesium.js"
+      as="script"
+      fetchpriority="low"
+    />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <main>
+      <section class="column">
+        <header>
+          <a class="name" href="/gods-eye/">God's Eye</a>
+          <nav class="languages" aria-label="Language">
+            <button type="button" data-lang="en" lang="en">EN</button>
+            <button type="button" data-lang="zh" lang="zh">中文</button>
+            <button type="button" data-lang="ja" lang="ja">日本語</button>
+          </nav>
+        </header>
+        <div class="talk" id="talk" aria-live="polite"></div>
+        <form class="ask" id="ask" autocomplete="off">
+          <label class="sr" for="question" data-text="askLabel"></label>
+          <input
+            id="question"
+            name="question"
+            type="text"
+            maxlength="300"
+            enterkeyhint="send"
+          />
+          <button type="button" id="mic" hidden data-label="mic">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="9" y="3.5" width="6" height="10.5" rx="3" />
+              <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" />
+            </svg>
+          </button>
+          <button type="submit" data-label="send">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 19.5v-15M5.5 11 12 4.5l6.5 6.5" />
+            </svg>
+          </button>
+        </form>
+        <footer>
+          <a href="/gods-eye/classic/" data-text="classic"></a>
+          <a
+            href="https://github.com/bilawalsidhu/gods-eye-view"
+            data-text="engine"
+          ></a>
+        </footer>
+      </section>
+      <section class="map" id="map" data-label="map">
+        <div id="globe"></div>
+        <div class="pin" id="pin" hidden></div>
+        <div class="layers" role="group" data-label="layers">
+          <button
+            type="button"
+            data-layer="flights"
+            data-text="flights"
+          ></button>
+          <button type="button" data-layer="quakes" data-text="quakes"></button>
+          <button type="button" data-layer="fires" data-text="fires"></button>
+        </div>
+        <div class="controls">
+          <button type="button" id="city" hidden data-text="city"></button>
+          <button type="button" id="home" data-label="home">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="8.5" />
+              <path d="M3.5 12h17M12 3.5c5 5 5 12 0 17M12 3.5c-5 5-5 12 0 17" />
+            </svg>
+          </button>
+          <button type="button" id="closer" data-label="closer">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+          </button>
+          <button type="button" id="farther" data-label="farther">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M5 12h14" />
+            </svg>
+          </button>
+        </div>
+        <p class="notice" id="notice" role="status"></p>
+        <div class="credits" id="credits"></div>
+      </section>
+    </main>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

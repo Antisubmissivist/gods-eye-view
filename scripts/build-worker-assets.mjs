@@ -1,11 +1,19 @@
 /**
- * Assemble `dist-worker/gods-eye/` from `dist/` (built with `vite build --base=/gods-eye/`).
+ * Assemble `dist-worker/gods-eye/` from two builds:
+ *
+ *   /gods-eye/          the Earth interface, `dist-earth/` (built here)
+ *   /gods-eye/classic/  the upstream cockpit, `dist/`
+ *                       (built with `vite build --base=/gods-eye/`)
+ *
+ * Both share `cesium/`. The cockpit's asset URLs are absolute, so only its HTML
+ * page moves.
  *
  * Why: `vite-plugin-cesium` outputs `dist/gods-eye/cesium/...` while Vite outputs
  * everything else at `dist/`. Normalizing into `dist-worker/gods-eye/...` lets
  * Cloudflare Workers Static Assets serve every `/gods-eye/*` URL 1:1 with zero
  * asymmetric prefix-stripping hacks.
  */
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,7 +24,9 @@ const outRoot = path.join(root, 'dist-worker');
 const outApp = path.join(outRoot, 'gods-eye');
 
 if (!fs.existsSync(path.join(distDir, 'index.html'))) {
-  console.error('Missing dist/index.html. Run `npx vite build --base=/gods-eye/` first.');
+  console.error(
+    'Missing dist/index.html. Run `npx vite build --base=/gods-eye/` first.',
+  );
   process.exit(1);
 }
 
@@ -37,8 +47,30 @@ for (const entry of fs.readdirSync(distDir, { withFileTypes: true })) {
   fs.cpSync(src, path.join(outApp, entry.name), { recursive: true });
 }
 
+fs.mkdirSync(path.join(outApp, 'classic'));
+fs.renameSync(
+  path.join(outApp, 'index.html'),
+  path.join(outApp, 'classic', 'index.html'),
+);
+// Built here, so no publishing route can ship the cockpit without it.
+execFileSync(
+  process.execPath,
+  [
+    path.join(root, 'node_modules', 'vite', 'bin', 'vite.js'),
+    'build',
+    '--config',
+    path.join(root, 'earth', 'vite.config.js'),
+  ],
+  { cwd: root, stdio: 'inherit' },
+);
+fs.cpSync(path.join(root, 'dist-earth'), outApp, { recursive: true });
+
 const required = [
   'index.html',
+  'classic/index.html',
+  'textures/day.webp',
+  'textures/night.webp',
+  'fonts/archivo.woff2',
   'cesium/Cesium.js',
   'mic.svg',
   'logo.svg',

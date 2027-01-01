@@ -30,6 +30,7 @@
 		{ "pattern": "antist.ai/api/ais-live*", "zone_id": "3da215826a4e9241886afd41e2bd9b87" },
 		{ "pattern": "antist.ai/api/cctv/*", "zone_id": "3da215826a4e9241886afd41e2bd9b87" },
 		{ "pattern": "antist.ai/api/celestrak*", "zone_id": "3da215826a4e9241886afd41e2bd9b87" },
+		{ "pattern": "antist.ai/api/earth/*", "zone_id": "3da215826a4e9241886afd41e2bd9b87" },
 		{ "pattern": "antist.ai/api/firms*", "zone_id": "3da215826a4e9241886afd41e2bd9b87" },
 		{ "pattern": "antist.ai/api/gbfs/*", "zone_id": "3da215826a4e9241886afd41e2bd9b87" },
 		{ "pattern": "antist.ai/api/geocode*", "zone_id": "3da215826a4e9241886afd41e2bd9b87" },

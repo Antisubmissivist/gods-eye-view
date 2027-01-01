@@ -9,14 +9,22 @@ import { openSkyProxy } from '../../server/providers/aircraft/opensky.js';
 import { adsbLolProxy } from '../../server/providers/aircraft/adsb-lol.js';
 import { adsbdbProxy } from '../../server/providers/aircraft/enrichment.js';
 import { trackBackfillProxies } from '../../server/providers/aircraft/tracks.js';
-import { celestrakProxy, rocketLaunchesProxy } from '../../server/providers/space.js';
+import {
+  celestrakProxy,
+  rocketLaunchesProxy,
+} from '../../server/providers/space.js';
 import { tomtomProxy } from '../../server/providers/traffic.js';
 import { firmsProxy } from '../../server/providers/firms.js';
 import { terrainHeightsProxy } from '../../server/providers/terrain.js';
 import { overpassProxy } from '../../server/providers/overpass.js';
 import { militaryInstallationsProxy } from '../../server/providers/military-installations.js';
 import { regionalBriefProxy } from '../../server/providers/regional/briefing.js';
-import { geocodeProxy } from '../../server/providers/regional/place.js';
+import {
+  createNominatimSearchProvider,
+  createRegionalPlaceProvider,
+  geocodeProxy,
+} from '../../server/providers/regional/place.js';
+import { fetchRegionalJson } from '../../server/providers/regional/http.js';
 import { weatherEffectsProxy } from '../../server/providers/regional/weather-effects.js';
 import { cctvProxy } from '../../server/providers/cctv.js';
 import { gbfsProxy } from '../../server/providers/gbfs.js';
@@ -26,6 +34,12 @@ import { googlePlacesContextProxy } from '../../server/providers/places.js';
 import { invokeConnectMiddleware, syncProcessEnv } from './connect-adapter.js';
 import { handleRadio } from './radio-handler.js';
 import { handleHudSummary, handleVoiceCommand } from './ai-handlers.js';
+import { handleEarth } from './earth/index.js';
+
+// Workers rejects `redirect: 'error'`, so place lookups never left the edge.
+// 'manual' keeps the same promise: a redirect is not ok, and not followed.
+const requestJson = (url, options) =>
+  fetchRegionalJson(url, { ...options, redirect: 'manual' });
 
 /**
  * Edge cache TTLs (seconds) for GET requests by path prefix.
@@ -80,8 +94,10 @@ function initConnectRoutes(env) {
     adsbdbProxy(),
     overpassProxy(),
     militaryInstallationsProxy(),
-    regionalBriefProxy(),
-    geocodeProxy(),
+    regionalBriefProxy({
+      placeProvider: createRegionalPlaceProvider({ requestJson }),
+    }),
+    geocodeProxy({ search: createNominatimSearchProvider({ requestJson }) }),
     weatherEffectsProxy(),
     cctvProxy({ sourceRoot: '/nonexistent-workers-root' }),
     gbfsProxy(),
@@ -174,6 +190,12 @@ export async function handleApiRequest(request, env, ctx) {
     );
   }
 
+  if (pathname.startsWith('/api/earth/')) {
+    return handleEarth(request, env, ctx, (path) =>
+      handleApiRequest(new Request(url.origin + path), env, ctx),
+    );
+  }
+
   // 2. Workers-native replacements for Node-only / paid-AI endpoints.
   if (pathname === '/api/ais-live' || pathname.startsWith('/api/ais-live/')) {
     return handleAisStub(url);
@@ -188,7 +210,10 @@ export async function handleApiRequest(request, env, ctx) {
     return handleVoiceCommand(request, env);
   }
   if (pathname === '/api/realtime/debug-log') {
-    return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } });
+    return new Response(null, {
+      status: 204,
+      headers: { 'Cache-Control': 'no-store' },
+    });
   }
   if (pathname === '/api/realtime/token') {
     return Response.json(
@@ -207,7 +232,9 @@ export async function handleApiRequest(request, env, ctx) {
         headers: { 'Content-Type': 'text/plain; charset=utf-8' },
       });
     }
-    const cacheKey = new Request(`https://cache.antist.ai/gev/celestrak/${group}`);
+    const cacheKey = new Request(
+      `https://cache.antist.ai/gev/celestrak/${group}`,
+    );
     const cached = await caches.default.match(cacheKey);
     if (cached) {
       const headers = new Headers(cached.headers);
@@ -222,7 +249,8 @@ export async function handleApiRequest(request, env, ctx) {
         `https://celestrak.org/NORAD/elements/gp.php?GROUP=${encodeURIComponent(group)}&FORMAT=tle`,
         {
           headers: {
-            'User-Agent': 'antist-ai-gods-eye/1.0 (+https://antist.ai/gods-eye/)',
+            'User-Agent':
+              'antist-ai-gods-eye/1.0 (+https://antist.ai/gods-eye/)',
           },
           signal: AbortSignal.timeout(4000),
         },
@@ -277,7 +305,9 @@ export async function handleApiRequest(request, env, ctx) {
   if (pathname === '/api/overpass' && request.method === 'POST') {
     const bodyText = await request.clone().text();
     const hash = await sha256Hex(bodyText);
-    const cacheKey = new Request(`https://cache.antist.ai/gev/overpass/${hash}`);
+    const cacheKey = new Request(
+      `https://cache.antist.ai/gev/overpass/${hash}`,
+    );
     const cached = await caches.default.match(cacheKey);
     if (cached) {
       const headers = new Headers(cached.headers);
@@ -290,7 +320,12 @@ export async function handleApiRequest(request, env, ctx) {
     const route = routes.find((r) => matchPrefix(pathname, r.prefix));
     if (!route) return Response.json({ error: 'Not found' }, { status: 404 });
 
-    const resp = await invokeConnectMiddleware(route.handler, request, route.prefix, env);
+    const resp = await invokeConnectMiddleware(
+      route.handler,
+      request,
+      route.prefix,
+      env,
+    );
     if (!resp) return Response.json({ error: 'Not found' }, { status: 404 });
 
     if (resp.status === 200) {

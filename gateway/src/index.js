@@ -17,15 +17,10 @@ const APP_PREFIX = '/gods-eye';
 const ASSET_EXT =
   /\.(?:js|mjs|css|json|jsonl|geojson|glb|gltf|wasm|png|jpe?g|webp|avif|gif|svg|ico|ttf|woff2?|xml|txt|map|pbf)$/i;
 
-const SEO_HEAD = [
-  '<link rel="canonical" href="https://antist.ai/gods-eye/">',
-  '<meta name="description" content="God\'s Eye View — Open-source 3D spatial intelligence globe with live public flights, military ADS-B, satellites, earthquakes, CCTV, radio, and AI voice copilot.">',
-  '<meta property="og:type" content="website">',
-  '<meta property="og:url" content="https://antist.ai/gods-eye/">',
-  '<meta property="og:title" content="God\'s Eye View — Real-Time 3D Intelligence Globe">',
-  '<meta property="og:description" content="Live public aircraft, military ADS-B, satellites, earthquakes, CCTV cameras, global radio, and AI copilot on one 3D Earth.">',
-  '<meta name="twitter:card" content="summary_large_image">',
-].join('');
+// The Earth page carries its own description. The cockpit is an older view of
+// the same data, so search engines are pointed at the main page.
+const CLASSIC_HEAD =
+  '<link rel="canonical" href="https://antist.ai/gods-eye/">';
 
 export default {
   async fetch(request, env, ctx) {
@@ -73,8 +68,8 @@ export default {
 
     if (contentType.includes('text/html')) {
       const html = await assetResp.text();
-      const patched = html.includes('</head>')
-        ? html.replace('</head>', `${SEO_HEAD}</head>`)
+      const patched = url.pathname.startsWith(`${APP_PREFIX}/classic`)
+        ? html.replace('</head>', `${CLASSIC_HEAD}</head>`)
         : html;
       const headers = new Headers(assetResp.headers);
       headers.delete('content-length');
@@ -88,6 +83,7 @@ export default {
     if (
       assetResp.status === 200 &&
       (url.pathname.startsWith(`${APP_PREFIX}/assets/`) ||
+        url.pathname.startsWith(`${APP_PREFIX}/earth/`) ||
         url.pathname.startsWith(`${APP_PREFIX}/cesium/`))
     ) {
       const headers = new Headers(assetResp.headers);
@@ -96,6 +92,16 @@ export default {
         status: assetResp.status,
         headers,
       });
+    }
+
+    // Same file name on every release, so these are kept for a day only.
+    if (
+      assetResp.status === 200 &&
+      /^\/gods-eye\/(?:textures|fonts)\//.test(url.pathname)
+    ) {
+      const headers = new Headers(assetResp.headers);
+      headers.set('cache-control', 'public, max-age=86400');
+      return new Response(assetResp.body, { status: 200, headers });
     }
 
     return assetResp;

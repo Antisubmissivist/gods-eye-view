@@ -75,7 +75,7 @@ const OPENAI_CHAT_TOOLS = GEV_REALTIME_TOOLS.filter((tool) =>
 // Lightweight per-isolate sliding-window rate limiter (defense against abuse).
 const rateBuckets = new Map();
 
-function checkRateLimit(bucketName, ip, maxPerMin) {
+export function checkRateLimit(bucketName, ip, maxPerMin) {
   const now = Date.now();
   const key = `${bucketName}:${ip}`;
   let entry = rateBuckets.get(key);
@@ -92,7 +92,7 @@ function checkRateLimit(bucketName, ip, maxPerMin) {
   return entry.count <= maxPerMin;
 }
 
-async function sha256Hex(text) {
+export async function sha256Hex(text) {
   const digest = await crypto.subtle.digest(
     'SHA-256',
     new TextEncoder().encode(text),
@@ -102,7 +102,7 @@ async function sha256Hex(text) {
     .join('');
 }
 
-function clientIp(request) {
+export function clientIp(request) {
   return (
     request.headers.get('cf-connecting-ip') ||
     request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
