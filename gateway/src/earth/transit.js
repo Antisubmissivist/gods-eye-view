@@ -25,7 +25,13 @@ const CHANGE_MS = 5 * 60_000;
 /** "The 9:00 from Tokyo Station" includes the 9:03, whatever the walk inside. */
 const INSIDE_MS = 7 * 60_000;
 /** From this near the main station nobody needs a bus. */
-const HUB_KM = 1.2;
+const HUB_KM = 0.5;
+/**
+ * Minutes to keep free for a bus ride whose timetable is unknown: the wait, and
+ * a slow bus. Only decides which trains are worth showing; 32 to 37 minutes on
+ * Google Maps come out as 45 here.
+ */
+export const busMinutes = (km) => Math.ceil((15 + km * 4) / 5) * 5;
 
 const ENTETSU = 'https://transfer-cloud.navitime.biz/entetsu';
 const COMPANIES = [
@@ -66,6 +72,28 @@ export const inJapan = ({ lat, lon }) => zoneAt(lat, lon) === 'Asia/Tokyo';
 /** Swedish writes dates as 2027-01-01 21:05. */
 export const localTime = (time, timeZone) =>
   new Date(time).toLocaleString('sv-SE', { timeZone }).slice(0, 16);
+
+const weekday = (date) =>
+  new Date(`${date}T12:00Z`).toLocaleString('en-US', {
+    timeZone: 'UTC',
+    weekday: 'long',
+  });
+
+const dayOf = (time, timeZone) => {
+  const date = localTime(time, timeZone).slice(0, 10);
+  return { date, weekday: weekday(date) };
+};
+
+/** The clock there and the next two weeks, so that no weekday is guessed. */
+export function calendar(now, timeZone) {
+  const today = localTime(now, timeZone);
+  const noon = Date.parse(`${today.slice(0, 10)}T12:00Z`);
+  const days = Array.from({ length: 14 }, (_, index) => {
+    const date = new Date(noon + index * 86_400_000).toISOString().slice(0, 10);
+    return `${weekday(date)} ${date}`;
+  });
+  return `${today}. The days from today: ${days.join(', ')}`;
+}
 
 /** The moment when clocks in that zone show this time. */
 export function momentOf(local, timeZone) {
@@ -212,17 +240,29 @@ function googleMap(from, to, company, { env, lang }) {
   )}`;
 }
 
-const busFacts = ({ name, sign }, lang) => ({
+// The model mixes scripts when it sees the Japanese name in a Chinese answer, so
+// what stands on the bus goes to the page only.
+const busFacts = ({ name }, lang) => ({
   company: name[lang],
-  sign,
   times:
     'Not known here. Never state a bus time, line, stop or duration. Say that the exact times and the live positions are on the page of this company, linked under the answer.',
 });
+
+/** What the trains leave open when only a bus covers the rest. */
+function aboutBus({ hub, part, minutes_kept_free: kept }) {
+  const free = kept
+    ? ` The trains were chosen so that ${kept} minutes stay free for it, a rough allowance from the distance and not a timetable.`
+    : '';
+  return part === 'after'
+    ? `These trains end at ${hub}, not at the destination, and "arrive" is the time there. A bus is still needed from there.${free} Say so.`
+    : `These trains start at ${hub}, not where the visitor starts. A bus is needed first, before the train.${free} Say so.`;
+}
 
 /** What is known about the buses of one town. */
 export const townBuses = (company, lang) => ({
   facts: { kind: 'buses', buses: busFacts(company, lang) },
   links: company.links,
+  sign: company.sign,
 });
 
 /**
@@ -237,15 +277,18 @@ export async function planTransit(from, to, when, context) {
   };
   const company = needed(to) ?? needed(from);
   const zone = zoneAt(from.lat, from.lon);
-  const search = async (start, end) =>
-    (await askTimetable(start, end, when, context))
+  const search = async (start, end, at = when) =>
+    (await askTimetable(start, end, at, context))
       .map((found) => ({ found, journey: readJourney(found, zone, lang) }))
       .filter(
-        ({ journey }) => !company || journey.total_walk_minutes <= WALK_MINUTES,
+        ({ journey }) =>
+          journey.total_walk_minutes * 2 <= journey.minutes &&
+          (!company || journey.total_walk_minutes <= WALK_MINUTES),
       )
       .slice(0, 3);
   let ends = [from, to];
   let rest = null;
+  let bus = null;
   let journeys = [];
   let silent = false;
   try {
@@ -259,7 +302,19 @@ export async function planTransit(from, to, when, context) {
       const arriving = company === busCompanyAt(to);
       ends = arriving ? [from, company.hub] : [company.hub, to];
       rest = arriving ? [company.hub, to] : [from, company.hub];
-      journeys = await search(...ends);
+      const minutes = busMinutes(distanceKm(...rest));
+      // Earlier to the hub before an appointment, later from it after a start.
+      const kept = arriving
+        ? Boolean(when.moment && when.arriveBy)
+        : !when.arriveBy;
+      const at =
+        (when.moment ?? Date.now()) + minutes * (arriving ? -60_000 : 60_000);
+      bus = {
+        hub: company.hub.name,
+        part: arriving ? 'after' : 'before',
+        ...(kept ? { minutes_kept_free: minutes } : {}),
+      };
+      journeys = await search(...ends, kept ? { ...when, moment: at } : when);
     }
   } catch (error) {
     console.warn('[earth] timetable:', error?.message || error);
@@ -271,6 +326,7 @@ export async function planTransit(from, to, when, context) {
     source: journeys.length ? 'transit' : null,
     line: journeys.length ? readLegs(journeys[0].found.legs) : null,
     links: company?.links ?? [],
+    sign: company?.sign,
     // Without a train to show, Google's map is the answer: open it at once.
     embed: map && { url: map, open: Boolean(company) || !journeys.length },
     facts: {
@@ -279,8 +335,9 @@ export async function planTransit(from, to, when, context) {
         : 'leaving now',
       ...(journeys.length
         ? {
-            date: localTime(journeys[0].found.startTime, zone).slice(0, 10),
+            ...dayOf(journeys[0].found.startTime, zone),
             journeys: journeys.map(({ journey }) => journey),
+            order: `The first journey is the best one${when.moment && when.arriveBy ? ': it leaves latest and is still in time' : ''}. Recommend it.`,
             note: 'Planned times from open timetables, without delays, fares or free seats.',
           }
         : {
@@ -290,10 +347,8 @@ export async function planTransit(from, to, when, context) {
           }),
       ...(rest && journeys.length
         ? {
-            important:
-              company === busCompanyAt(to)
-                ? `These trains end at ${company.hub.name}, not at the destination, and "arrive" is the time there. A bus from there is still needed; how long it takes is not known here. Say so.`
-                : `These trains start at ${company.hub.name}, not at the start. A bus to it is needed first; how long it takes is not known here. Say so.`,
+            bus_ride: bus,
+            important: aboutBus(bus),
           }
         : {}),
       ...(company ? { buses: busFacts(company, lang) } : {}),

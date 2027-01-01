@@ -78,6 +78,8 @@ export const TEXT = {
       `${r.line}${r.towards ? ` to ${r.towards}` : ''}\n${r.departs} ${r.from} → ${r.arrives} ${r.to}`,
     busNote: ({ company, sign }) =>
       `${company} (${sign}) publishes its times only on its own page. Go by that page; Google's times may differ.`,
+    busRide: ({ hub, part, minutes_kept_free: kept }) =>
+      `These trains ${part === 'after' ? `only go to ${hub}; then take a bus` : `start at ${hub}; take a bus there first`}.${kept ? ` ${kept} minutes are kept free for the bus: a rough guess from the distance, not a timetable.` : ''}`,
     noTrain: 'The open timetables have no connection for this journey.',
     googleMap: 'Trains and buses on Google Maps',
     googleMapShow: 'Show trains and buses on Google Maps',
@@ -236,6 +238,8 @@ export const TEXT = {
       `${r.line}${r.towards ? `，开往 ${r.towards}` : ''}\n${r.departs} ${r.from} → ${r.arrives} ${r.to}`,
     busNote: ({ company, sign }) =>
       `${company}（${sign}）只在自己的官方页面公布时刻，发车时间以那里为准，Google 的时间可能有出入。`,
+    busRide: ({ hub, part, minutes_kept_free: kept }) =>
+      `${part === 'after' ? `这些车只到${hub}，下车后还要坐公交。` : `这些车从${hub}出发，要先坐公交过去。`}${kept ? `选车时给公交留了 ${kept} 分钟，这是按距离粗估的，不是时刻表。` : ''}`,
     noTrain: '公开的时刻表里没有这段行程。',
     googleMap: 'Google 地图上的电车和公交',
     googleMapShow: '在 Google 地图上看电车和公交',
@@ -385,6 +389,8 @@ export const TEXT = {
       `${r.line}${r.towards ? ` ${r.towards}行` : ''}\n${r.departs} ${r.from} → ${r.arrives} ${r.to}`,
     busNote: ({ company, sign }) =>
       `${sign}の時刻は公式ページだけで公開されています。発車時刻は公式ページでご確認ください。Google の時刻は異なる場合があります。`,
+    busRide: ({ hub, part, minutes_kept_free: kept }) =>
+      `${part === 'after' ? `これらの列車は${hub}までです。その先はバスに乗ります。` : `これらの列車は${hub}発です。先にバスで${hub}へ向かいます。`}${kept ? `バスのために ${kept} 分を見込んで列車を選びました。距離からのおおよその目安で、時刻表ではありません。` : ''}`,
     noTrain: '公開されている時刻表に、この経路は見つかりませんでした。',
     googleMap: 'Google マップの電車・バス',
     googleMapShow: 'Google マップで電車・バスを見る',
@@ -482,6 +488,10 @@ const WORDS = {
   zh: { Closed: '休息', 'Open 24 hours': '24 小时营业', to: '到' },
   ja: { Closed: '休業', 'Open 24 hours': '24 時間営業', to: 'から' },
 };
+
+/** "2027-01-08 Fri", with the weekday in the page's language. */
+export const dated = (date, lang) =>
+  `${date} ${new Date(`${date}T12:00Z`).toLocaleDateString(locale[lang], { timeZone: 'UTC', weekday: 'short' })}`;
 
 /** Opening hours as Google writes them, with the days in the page's language. */
 export function localDays(text, lang) {

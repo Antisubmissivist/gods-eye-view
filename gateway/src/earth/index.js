@@ -7,7 +7,7 @@
  *   GET  /api/earth/here          the visitor's rough position, never stored
  *   POST /api/earth/ask           a question; answers as newline-separated JSON
  */
-import { takeAiCall } from '../ai-budget.js';
+import { takeAiCall, takeBackupCall } from '../ai-budget.js';
 import { checkRateLimit, clientIp, sha256Hex } from '../ai-handlers.js';
 import { fireCells, namedStrongest, quakesPastDay } from './events.js';
 import { aircraftNear } from './flights.js';
@@ -19,7 +19,7 @@ import {
 } from './feeds.js';
 import { translatePlaces } from './names.js';
 import { TOOLS, runTool } from './tools.js';
-import { localTime } from './transit.js';
+import { calendar } from './transit.js';
 import {
   claimsNoData,
   phrases,
@@ -205,7 +205,7 @@ function handleHere(request) {
 function instructions(lang, view, me, clock) {
   return [
     'You answer questions on a live globe of the Earth.',
-    `The time is ${new Date().toISOString().slice(0, 16)}Z. ${clock ? `The visitor's own clock shows ${clock}; "today" and "tomorrow" follow it. ` : ''}The visitor is looking at latitude ${view.lat}, longitude ${view.lon}.`,
+    `The time is ${new Date().toISOString().slice(0, 16)}Z. ${clock ? `The visitor's own clock shows ${clock}. Take every date from that list; a week starts on Monday. ` : ''}The visitor is looking at latitude ${view.lat}, longitude ${view.lon}.`,
     me
       ? 'The visitor has shared their own position; use "me" for it.'
       : 'The visitor has not shared their own position. If it is needed, ask them to press the button "'.concat(
@@ -214,7 +214,7 @@ function instructions(lang, view, me, clock) {
         ),
     'You can also find places to eat, stay or shop, plan routes, and switch layers on the globe. You cannot book or pay: say that the links under the answer open the booking page, and never claim that something was booked or has a free table or room. Say how good or expensive a place is only with the rating and price in the result; if it has none, say that is not known.',
     'Only open_now tells whether a place is open at this moment; if it is missing, say that is not known. On the dates in special_hours those replace the usual hours. Do not state the current time.',
-    'For trains, name the line or train, and when it departs and arrives, for the first journey in the result. If "asked_for" is not the time the visitor named, look again with the right one. Times of trains are planned times. If "buses" says that bus times are not known here, say where the page links to them.',
+    'For trains, name the line or train exactly as written, never translated, and when it departs and arrives, for the first journey in the result. If "asked_for" is not the time the visitor named, look again with the right one. Times of trains are planned times. If "buses" says that bus times are not known here, say where the page links to them.',
     'Call a tool whenever the question is about aircraft, earthquakes, fires, places, routes, trains, buses, layers, or going somewhere. Call several if the question has several parts. If one part depends on another result, wait for that result first.',
     `Then answer in ${LANGUAGES[lang]}, in at most three short sentences that answer exactly what was asked, starting with the answer itself.`,
     'A lookup lists only the first few results. Never conclude that something did not happen because it is missing from that list; look again with the place set.',
@@ -264,6 +264,7 @@ async function callMainModel(env, messages, tools, session) {
 /** The backup model gets the same conversation as text and replies in JSON. */
 async function callBackupModel(env, messages, tools) {
   if (!env.AI?.run) throw new Error('no backup model');
+  if (!(await takeBackupCall(env))) throw new Error('backup used up today');
   const transcript = messages
     .slice(1)
     .map((m) => `${m.role}: ${m.content || JSON.stringify(m.tool_calls)}`)
@@ -448,16 +449,6 @@ function readSeen(value) {
   return seen;
 }
 
-/** "Friday 2027-01-01 21:05", so that "tomorrow" means the visitor's. */
-function visitorClock(timeZone) {
-  if (!timeZone) return null;
-  const weekday = new Date().toLocaleString('en-US', {
-    timeZone,
-    weekday: 'long',
-  });
-  return `${weekday} ${localTime(Date.now(), timeZone)}`;
-}
-
 async function handleAsk(request, env, ctx, internal) {
   if (request.method !== 'POST')
     return Response.json(
@@ -490,7 +481,9 @@ async function handleAsk(request, env, ctx, internal) {
       lon: Number(near(body.view?.lon, 180)),
     },
     me: readPoint(body.me),
-    clock: visitorClock(request.cf?.timezone),
+    clock: request.cf?.timezone
+      ? calendar(Date.now(), request.cf.timezone)
+      : null,
     // Google's places and routes may only be shown on Google's own globe.
     world: body.world === 'google' ? 'google' : null,
     before: readBefore(body.before),

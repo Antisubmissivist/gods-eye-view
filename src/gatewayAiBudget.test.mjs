@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   AI_CALLS_PER_DAY,
   AiBudget,
+  BACKUP_CALLS_PER_DAY,
   takeAiCall,
   takeCall,
 } from '../gateway/src/ai-budget.js';
@@ -41,6 +42,29 @@ test('each budget has its own limit, and a missing limit allows nothing', async 
     await takeCall(budgetEnv(), 'google-searchText', undefined),
     false,
   );
+});
+
+test('the backup model stays inside what Cloudflare gives for free', async (t) => {
+  assert.ok(BACKUP_CALLS_PER_DAY * 200 <= 10_000);
+  t.mock.method(globalThis, 'fetch', async () => {
+    throw new Error('the main model is down');
+  });
+  const voice = async (used) => {
+    let backup = 0;
+    const env = {
+      ...budgetEnv({ day: today(), used }),
+      OPENCODE_API_KEY: 'test',
+      AI: { run: async () => void (backup += 1) },
+    };
+    const request = new Request('https://antist.ai/api/openai/x', {
+      method: 'POST',
+      body: JSON.stringify({ transcript: 'zoom to globe' }),
+    });
+    await handleVoiceCommand(request, env, { waitUntil() {} });
+    return backup;
+  };
+  assert.ok((await voice(0)) > 0);
+  assert.equal(await voice(BACKUP_CALLS_PER_DAY), 0);
 });
 
 test('no AI call is made without a working counter', async () => {

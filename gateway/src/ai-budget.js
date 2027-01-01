@@ -6,7 +6,13 @@
  * Durable Object: every caller in the world draws from the same budget, and the
  * shared AI subscription cannot be emptied through this public endpoint.
  */
-export const AI_CALLS_PER_DAY = 300;
+export const AI_CALLS_PER_DAY = 1000;
+/**
+ * The backup model runs on Cloudflare, where 10,000 neurons a day are free. One
+ * question with its tools takes up to about 200 (26,668 per million tokens in,
+ * 204,805 out), so more than this could cost money while the main model is down.
+ */
+export const BACKUP_CALLS_PER_DAY = 50;
 
 export class AiBudget {
   constructor(ctx) {
@@ -40,3 +46,7 @@ export async function takeCall(env, name, limit) {
 
 /** True if this call may reach an AI provider. */
 export const takeAiCall = (env) => takeCall(env, 'global', AI_CALLS_PER_DAY);
+
+/** True if the backup model may step in once more today. */
+export const takeBackupCall = (env) =>
+  takeCall(env, 'backup', BACKUP_CALLS_PER_DAY);

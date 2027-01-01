@@ -641,6 +641,7 @@ async function planRoute(args, context) {
         ...whole,
         ...(plan.line ? { tilt: half < 40, line: plan.line } : {}),
         links: [...plan.links, ...links],
+        sign: plan.sign,
         embed: plan.embed,
       },
     };
@@ -669,7 +670,7 @@ async function findTownBuses(args, context) {
     throw new NotFound(
       'Stop timetables of this town are not known here. With a start and a destination the journey can be looked up.',
     );
-  const { facts, links } = townBuses(company, context.lang);
+  const { facts, links, sign } = townBuses(company, context.lang);
   return {
     facts: { ...facts, place: area.name ?? args.place },
     source: null,
@@ -681,6 +682,7 @@ async function findTownBuses(args, context) {
       radiusKm: 1,
       focus: null,
       links,
+      sign,
     },
   };
 }

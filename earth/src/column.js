@@ -1,5 +1,5 @@
 /** The words beside the globe: now, one answer, one thing, or the layers. */
-import { TEXT, ago, clock, localDays } from './strings.js';
+import { TEXT, ago, clock, dated, localDays } from './strings.js';
 import { LAYER_GROUPS } from './layers.js';
 
 const SOURCES = {
@@ -208,7 +208,8 @@ export function createColumn({ root, lang, act }) {
       title: t.journeySum(journey),
       detail: journey.rides.map(t.rideRow).join('\n'),
     });
-  const busNote = (buses) => buses && t.busNote(buses);
+  const busNote = ({ buses }, { sign }) =>
+    buses && t.busNote({ company: buses.company, sign });
 
   /** Rows for one lookup; each leads back to its place on the globe. */
   function factRows({ facts, map }) {
@@ -277,7 +278,7 @@ export function createColumn({ root, lang, act }) {
         row({
           figure: '',
           title: facts.place,
-          detail: busNote(facts.buses),
+          detail: busNote(facts, map),
           extra: linkRow(map.links),
         }),
       ];
@@ -288,7 +289,7 @@ export function createColumn({ root, lang, act }) {
           figure: '',
           title: [
             t.modes[facts.mode],
-            facts.date,
+            facts.date && dated(facts.date, lang),
             `${placeWord(facts.from)} → ${placeWord(facts.to)}`,
           ]
             .filter(Boolean)
@@ -299,7 +300,13 @@ export function createColumn({ root, lang, act }) {
               ? `${t.routeSum(facts.distance_km, facts.usual_minutes)}\n${facts.main_roads
                   .map((road) => road.name)
                   .join(' → ')}`
-              : (busNote(facts.buses) ?? (facts.journeys ? '' : t.noTrain)),
+              : [
+                  facts.bus_ride && t.busRide(facts.bus_ride),
+                  busNote(facts, map),
+                  !facts.journeys && !facts.buses && t.noTrain,
+                ]
+                  .filter(Boolean)
+                  .join('\n'),
           extra: el('div', {}, linkRow(map.links), googleMap(map.embed)),
         }),
       ];

@@ -8,7 +8,7 @@
  * Zero quota polling. Passive graceful degradation on 429 / upstream errors.
  */
 import { GEV_REALTIME_TOOLS } from '../../server/providers/openai/tools.js';
-import { takeAiCall } from './ai-budget.js';
+import { takeAiCall, takeBackupCall } from './ai-budget.js';
 
 const OPENCODE_GO_URL = 'https://opencode.ai/inference/go/openai/v1/chat/completions';
 const OPENCODE_MODEL = 'glm-5.3-flash';
@@ -17,6 +17,7 @@ const OPENCODE_UA = 'antist-ai-gods-eye/1.0 (+https://antist.ai/gods-eye/)';
 
 async function runWorkersAiText(env, messages, maxTokens, temperature = 0.2) {
   if (!env?.AI || typeof env.AI.run !== 'function') return null;
+  if (!(await takeBackupCall(env))) return null;
   try {
     const res = await env.AI.run(WORKERS_AI_FALLBACK_MODEL, {
       messages,
