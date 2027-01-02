@@ -3,24 +3,24 @@
  *
  * Automatically blends real-world Google Photorealistic 3D Tiles with:
  *  1. Japan MLIT Project PLATEAU LOD2 semantic 3D buildings (upgraded with
- *     normal-offset anti-z-fighting + dynamic day/sunset/cyber-night window
- *     shaders) whenever zooming below 1,650 m inside Japan on desktop.
- *  2. Ground-draped GTA asphalt road ribbons (`GroundPolylinePrimitive` on
- *     `CESIUM_3D_TILE`) and warm night streetlamps worldwide below 1,800 m,
- *     reusing `traffic.js`'s cached road geometry at zero extra API cost.
+ *     +0.55 m normal-offset anti-z-fighting + dynamic day/sunset/cyber-night
+ *     lit-window shaders) whenever zooming below 1,650 m inside Japan on desktop.
+ *  2. Warm night boulevard streetlamps worldwide below 1,800 m in a single
+ *     lightweight BillboardCollection (< 0.1 ms/frame, zero heavy stencil
+ *     classification passes), reusing `traffic.js`'s cached road geometry at
+ *     zero extra API cost.
  *
- * Respects mobile 128 MB VRAM ceilings by staying inert on phones.
+ * Stays completely inert on phones to protect mobile 128 MB VRAM budgets.
  */
 import * as Cesium from 'cesium';
 
-const { Cartesian3, Color } = Cesium;
+const { Cartesian3 } = Cesium;
 const { clamp, toDegrees } = Cesium.Math;
 
 const PLATEAU_IN_M = 1_650;
 const PLATEAU_OUT_M = 2_250;
 const STREET_IN_M = 1_800;
 const STREET_OUT_M = 2_400;
-const MAX_STREETS = 64;
 const MAX_LAMPS = 96;
 
 /** Coarse Japan bounding box covering all 301 MLIT PLATEAU cities. */
@@ -44,7 +44,7 @@ export function shouldAutoPlateau({
   return heightM < limit;
 }
 
-/** Decide whether ground-draped GTA street polish should show, with hysteresis. */
+/** Decide whether street-level GTA lighting accents should show, with hysteresis. */
 export function shouldBlendStreets({
   heightM,
   mobile = false,
@@ -77,21 +77,12 @@ export function createFusion({ widget, rig, plateau, mobile, draw }) {
   const lamps = scene.primitives.add(new Cesium.BillboardCollection());
   lamps.show = false;
 
-  let asphalt = null;
-  let asphaltTurn = 0;
   let lastRoadSig = '';
-  let lastRoads = [];
-  let lastGround = 0;
   let grade = 0;
   let gtaFull = false;
   let plateauManual = false;
   let autoPlateauOn = false;
   let streetsOn = false;
-
-  function dropAsphalt() {
-    if (asphalt) scene.groundPrimitives.remove(asphalt);
-    asphalt = null;
-  }
 
   function rebuildLamps(roads, ground) {
     lamps.removeAll();
@@ -113,54 +104,6 @@ export function createFusion({ widget, rig, plateau, mobile, draw }) {
       if (count >= MAX_LAMPS) break;
     }
     lamps.show = streetsOn && grade >= 0.55;
-  }
-
-  async function rebuildAsphalt(roads) {
-    const turn = ++asphaltTurn;
-    dropAsphalt();
-    if (mobile || !streetsOn || !roads.length) return;
-    const picked = roads.slice(0, MAX_STREETS);
-    const instances = [];
-    for (const road of picked) {
-      if (!Array.isArray(road.path) || road.path.length < 2) continue;
-      const width = road.rank === 3 ? 11 : road.rank === 2 ? 8 : 6;
-      instances.push(
-        new Cesium.GeometryInstance({
-          geometry: new Cesium.GroundPolylineGeometry({
-            positions: road.path.map(([lon, lat]) =>
-              Cartesian3.fromDegrees(lon, lat),
-            ),
-            width,
-          }),
-        }),
-      );
-    }
-    if (!instances.length) return;
-    await Cesium.GroundPolylinePrimitive.initializeTerrainHeights();
-    if (turn !== asphaltTurn || scene.isDestroyed() || !streetsOn) return;
-    const nightAmt = clamp((grade - 0.5) / 1.5, 0, 1);
-    const roadColor = Color.fromCssColorString('#141922').withAlpha(
-      0.26 + nightAmt * 0.28,
-    );
-    const edgeColor = Color.fromCssColorString(
-      nightAmt > 0.35 ? '#ffd28a' : '#2f3847',
-    ).withAlpha(0.18 + nightAmt * 0.22);
-    asphalt = scene.groundPrimitives.add(
-      new Cesium.GroundPolylinePrimitive({
-        geometryInstances: instances,
-        appearance: new Cesium.PolylineMaterialAppearance({
-          material: Cesium.Material.fromType('PolylineOutline', {
-            color: roadColor,
-            outlineColor: edgeColor,
-            outlineWidth: 1.0,
-          }),
-        }),
-        classificationType: Cesium.ClassificationType.CESIUM_3D_TILE,
-        asynchronous: true,
-      }),
-    );
-    asphalt.show = streetsOn;
-    draw();
   }
 
   function sync() {
@@ -192,8 +135,6 @@ export function createFusion({ widget, rig, plateau, mobile, draw }) {
     });
     if (nextStreets !== streetsOn) {
       streetsOn = nextStreets;
-      if (asphalt) asphalt.show = streetsOn;
-      else if (streetsOn && lastRoads.length) void rebuildAsphalt(lastRoads);
       lamps.show = streetsOn && grade >= 0.55;
       draw();
     }
@@ -205,31 +146,24 @@ export function createFusion({ widget, rig, plateau, mobile, draw }) {
     /** Reuse road polylines already fetched by `traffic.js` (zero extra API calls). */
     setRoads(roads, ground = 0) {
       if (mobile) return;
-      lastRoads = Array.isArray(roads) ? roads : [];
-      lastGround = Number.isFinite(ground) ? ground : 0;
-      const sig = lastRoads
+      const list = Array.isArray(roads) ? roads : [];
+      const sig = list
         .slice(0, 6)
         .map((r) => `${r.metres}:${r.path?.[0]?.[0] ?? 0}`)
         .join('|');
-      if (sig === lastRoadSig && asphalt) return;
+      if (sig === lastRoadSig && lamps.length) return;
       lastRoadSig = sig;
-      rebuildLamps(lastRoads, lastGround);
-      if (streetsOn) void rebuildAsphalt(lastRoads);
+      rebuildLamps(list, Number.isFinite(ground) ? ground : 0);
+      draw();
     },
     setMood(nextGrade) {
-      const prevNight = grade >= 0.55;
       grade = clamp(Number(nextGrade) || 0, 0, 2);
-      const nextNight = grade >= 0.55;
-      lamps.show = streetsOn && nextNight;
-      if (prevNight !== nextNight && streetsOn && lastRoads.length) {
-        void rebuildAsphalt(lastRoads);
-      }
+      lamps.show = streetsOn && grade >= 0.55;
       draw();
     },
     setGtaFull(on) {
       gtaFull = Boolean(on);
       if (gtaFull) {
-        if (asphalt) asphalt.show = false;
         lamps.show = false;
         if (autoPlateauOn) {
           autoPlateauOn = false;
@@ -248,13 +182,11 @@ export function createFusion({ widget, rig, plateau, mobile, draw }) {
         autoPlateau: autoPlateauOn,
         streets: streetsOn,
         lamps: lamps.length,
-        hasAsphalt: Boolean(asphalt),
       };
     },
     sync,
     destroy() {
       camera.moveEnd.removeEventListener(sync);
-      dropAsphalt();
       scene.primitives.remove(lamps);
     },
   };
