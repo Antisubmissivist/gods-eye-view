@@ -20,6 +20,13 @@ import {
   planTransit,
   townBuses,
 } from './transit.js';
+import {
+  flightArc,
+  flightBookingLinks,
+  resolveAirport,
+  searchDuffelFlights,
+  searchRakutenHotels,
+} from './travel.js';
 import { streetNear } from './street.js';
 import zoneAt from '@photostructure/tz-lookup';
 
@@ -125,8 +132,31 @@ TOOLS.push(
       check_in: string('Hotels only: arrival date as YYYY-MM-DD.'),
       check_out: string('Hotels only: departure date as YYYY-MM-DD.'),
       adults: number('Hotels only. Default 2.'),
+      max_price_yen: number(
+        'Hotels in Japan only: maximum price per night in JPY, e.g. 15000.',
+      ),
     },
     ['category', 'wish', 'request', 'order', 'place'],
+  ),
+  tool(
+    'find_airfares',
+    'Search commercial flights and fares between two cities or airports, draw the 3D flight arc on the globe, and show direct booking links. Use when the visitor asks to fly, compare plane tickets, or book a flight.',
+    {
+      from: string(
+        'Origin city or 3-letter IATA code in English, e.g. "Tokyo", "HND", "Osaka".',
+      ),
+      to: string(
+        'Destination city or 3-letter IATA code in English, e.g. "Sapporo", "CTS", "Seoul".',
+      ),
+      date: string('Outbound departure date as YYYY-MM-DD.'),
+      return_date: string('Optional return date as YYYY-MM-DD for round trips.'),
+      adults: number('Number of adult passengers. Default 1.'),
+      cabin: choice(
+        ['economy', 'premium_economy', 'business', 'first'],
+        'Cabin class. Default economy.',
+      ),
+    },
+    ['from', 'to', 'date'],
   ),
   tool(
     'plan_route',
@@ -509,14 +539,38 @@ function placesMap(area, places, category, stay, radiusM = 0) {
     radiusKm: Math.max(0.35, (farthest / 1000) * 1.1),
     focus: null,
     tilt: true,
-    items: places.map((place) => ({
-      lat: place.lat,
-      lon: place.lon,
-      name: place.name,
-      links: bookingLinks(place, category, stay),
-    })),
+    items: places.map((place) => {
+      const links = bookingLinks(place, category, stay);
+      return {
+        lat: place.lat,
+        lon: place.lon,
+        name: place.name,
+        badge: place.priceYen ? place.price : null,
+        links,
+        prep:
+          category === 'hotel'
+            ? {
+                kind: 'hotel',
+                name: place.name,
+                checkIn: stay.checkIn || null,
+                checkOut: stay.checkOut || null,
+                adults: stay.adults || 2,
+                priceYen: place.priceYen || null,
+                url: links[0]?.url || null,
+              }
+            : null,
+      };
+    }),
     spots: true,
   };
+}
+
+/** Add one day to YYYY-MM-DD when the visitor asks for "one night". */
+function nextDay(ymd) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd || '')) return null;
+  return new Date(Date.parse(`${ymd}T12:00Z`) + 86_400_000)
+    .toISOString()
+    .slice(0, 10);
 }
 
 async function findPlaces(args, context) {
@@ -528,10 +582,19 @@ async function findPlaces(args, context) {
   );
   if (!area) throw new NotFound('Say near which place to look.');
   const radius = clamp(args.radius_m, 200, 5000, 1000);
+  const checkIn = /^\d{4}-\d{2}-\d{2}$/.test(args.check_in || '')
+    ? args.check_in
+    : null;
+  const checkOut = /^\d{4}-\d{2}-\d{2}$/.test(args.check_out || '')
+    ? args.check_out
+    : checkIn
+      ? nextDay(checkIn)
+      : null;
   const stay = {
-    checkIn: args.check_in,
-    checkOut: args.check_out,
+    checkIn,
+    checkOut,
     adults: clamp(args.adults, 1, 10, 2),
+    inJapan: inJapan(area),
   };
   const common = {
     kind: 'places',
@@ -539,6 +602,47 @@ async function findPlaces(args, context) {
     near: area.name ?? (/^me$/i.test(args.place) ? 'the visitor' : 'here'),
     wish: args.wish || null,
   };
+  if (category === 'hotel' && stay.inJapan && checkIn && checkOut) {
+    const vacant = await searchRakutenHotels(
+      {
+        area,
+        checkIn,
+        checkOut,
+        adults: stay.adults,
+        maxPriceYen: Number(args.max_price_yen) || null,
+        radiusM: Math.max(radius, 1500),
+      },
+      context,
+    );
+    if (vacant) {
+      return {
+        facts: {
+          ...common,
+          check_in: checkIn,
+          check_out: checkOut,
+          adults: stay.adults,
+          live_availability: true,
+          ...(vacant.length
+            ? {}
+            : { outcome: 'The lookup worked. None found.' }),
+          note: 'Live rooms and tax-included prices from Rakuten Travel. Booking is confirmed by the visitor on Rakuten Travel.',
+          places: vacant.map((hotel) => ({
+            name: hotel.name,
+            distance_m: hotel.distanceM,
+            rating: hotel.rating,
+            reviews: hotel.reviews,
+            price: hotel.price,
+            price_yen: hotel.priceYen,
+            plan: hotel.planName,
+            address: hotel.address,
+          })),
+        },
+        source: 'rakuten',
+        at: Date.now(),
+        map: placesMap(area, vacant, category, stay, radius),
+      };
+    }
+  }
   const nearest = args.order === 'nearest';
   const rated = await googlePlaces(
     `${args.request || args.wish || ''} (${category.replace('_', ' ')})`,
@@ -736,8 +840,100 @@ async function switchLayer(args) {
   };
 }
 
+async function findAirfares(args, context) {
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(args.date || '') ? args.date : null;
+  if (!date) throw new NotFound('Give a departure date (YYYY-MM-DD).');
+  const returnDate = /^\d{4}-\d{2}-\d{2}$/.test(args.return_date || '')
+    ? args.return_date
+    : null;
+  const adults = clamp(args.adults, 1, 6, 1);
+  const cabin = ['economy', 'premium_economy', 'business', 'first'].includes(
+    args.cabin,
+  )
+    ? args.cabin
+    : 'economy';
+
+  let from = resolveAirport(args.from);
+  if (!from) {
+    const place = await resolveArea({ place: args.from }, context, AS_NAMED).catch(
+      () => null,
+    );
+    from = resolveAirport(args.from, place);
+  }
+  let to = resolveAirport(args.to);
+  if (!to) {
+    const place = await resolveArea({ place: args.to }, context, AS_NAMED).catch(
+      () => null,
+    );
+    to = resolveAirport(args.to, place);
+  }
+  if (!from || !to || from.code === to.code)
+    throw new NotFound('Could not match two different airports for this flight.');
+
+  const km = Math.round(distanceKm(from, to));
+  const offers = await searchDuffelFlights(
+    { fromCode: from.code, toCode: to.code, date, returnDate, adults, cabin },
+    context,
+  );
+  const links = flightBookingLinks({
+    fromCode: from.code,
+    toCode: to.code,
+    date,
+    returnDate,
+    adults,
+  });
+  const arc = flightArc(from, to);
+  const mid = {
+    lat: (from.lat + to.lat) / 2,
+    lon: (from.lon + to.lon) / 2,
+    radiusKm: Math.max(200, km * 0.68),
+  };
+  return {
+    source: offers ? 'duffel' : null,
+    at: Date.now(),
+    facts: {
+      kind: 'airfares',
+      from: `${from.name} (${from.code})`,
+      to: `${to.name} (${to.code})`,
+      from_code: from.code,
+      to_code: to.code,
+      date,
+      return_date: returnDate,
+      adults,
+      distance_km: km,
+      live_prices: Boolean(offers?.length),
+      offers: offers ?? [],
+      note: offers?.length
+        ? 'Live airline offers from Duffel. The visitor confirms and pays on the booking page.'
+        : 'Live airfare pricing is not enabled on this server yet; the pre-filled links under the answer open Google Flights and Skyscanner with these airports and dates.',
+    },
+    map: {
+      ...mid,
+      layer: null,
+      focus: null,
+      tilt: true,
+      arc,
+      ends: [
+        { lat: from.lat, lon: from.lon, name: `${from.code} ${from.name}` },
+        { lat: to.lat, lon: to.lon, name: `${to.code} ${to.name}` },
+      ],
+      links,
+      prep: {
+        kind: 'flight',
+        fromCode: from.code,
+        toCode: to.code,
+        date,
+        returnDate,
+        adults,
+        url: links[0]?.url || null,
+      },
+    },
+  };
+}
+
 const RUN = {
   find_places: findPlaces,
+  find_airfares: findAirfares,
   plan_route: planRoute,
   town_buses: findTownBuses,
   switch_layer: switchLayer,

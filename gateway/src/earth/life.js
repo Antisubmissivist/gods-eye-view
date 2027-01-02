@@ -7,6 +7,7 @@
  * the dates filled in, and the visitor decides and pays there.
  */
 import { distanceKm } from './places.js';
+import { rakutenSearchLink } from './travel.js';
 
 const AGENT = {
   'User-Agent': 'antist-ai-gods-eye/2.0 (+https://antist.ai/gods-eye/)',
@@ -271,6 +272,18 @@ export function bookingLinks(place, category, stay = {}) {
   if (category === 'hotel') {
     const checkin = day(stay.checkIn);
     const checkout = day(stay.checkOut);
+    if (place.bookingUrl) {
+      links.push({ kind: 'rakutenBook', url: place.bookingUrl });
+    } else if (stay.inJapan) {
+      links.push({
+        kind: 'rakuten',
+        url: rakutenSearchLink(place.localName || place.name, {
+          checkIn: checkin,
+          checkOut: checkout,
+          adults: stay.adults,
+        }),
+      });
+    }
     links.push({
       kind: 'rooms',
       url: link('https://www.booking.com/searchresults.html', {

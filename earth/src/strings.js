@@ -81,6 +81,10 @@ export const TEXT = {
     website: 'Website',
     links: {
       rooms: 'Rooms and prices on Booking.com',
+      rakuten: 'Check rooms on Rakuten Travel',
+      rakutenBook: 'Book this room on Rakuten Travel',
+      googleFlights: 'Search & book on Google Flights',
+      skyscanner: 'Compare on Skyscanner',
       website: 'Website',
       google: 'Reviews and booking on Google Maps',
       phone: 'Call',
@@ -93,6 +97,11 @@ export const TEXT = {
       `Arrives ${j.arrive}, ${duration(j.minutes, 'en')}, ${j.changes ? `${j.changes} change${j.changes > 1 ? 's' : ''}` : 'direct'}${j.total_walk_minutes ? `, ${j.total_walk_minutes} min on foot` : ''}`,
     rideRow: (r) =>
       `${r.line}${r.towards ? ` to ${r.towards}` : ''}\n${r.departs} ${r.from} → ${r.arrives} ${r.to}`,
+    airfareRow: (o) =>
+      `${o.departs} → ${o.arrives} · ${o.stops ? `${o.stops} stop${o.stops > 1 ? 's' : ''}` : 'direct'}`,
+    prepareOrder: 'Pre-fill in my browser',
+    prepareSent: 'Opened and pre-filled in your local browser. Confirm payment there.',
+    prepareFailed: 'Local booking bridge is not running on this computer.',
     busNote: ({ company, sign }) =>
       `${company} (${sign}) publishes its times only on its own page. Go by that page; Google's times may differ.`,
     busRide: ({ hub, part, minutes_kept_free: kept }) =>
@@ -206,6 +215,7 @@ export const TEXT = {
     thinking: 'Reading the question…',
     looking: {
       find_places: (p) => `Looking for places ${p ? `near ${p}` : 'nearby'}…`,
+      find_airfares: (p) => `Looking for flights${p ? ` to ${p}` : ''}…`,
       plan_route: (p) => `Planning the way${p ? ` to ${p}` : ''}…`,
       town_buses: () => 'Looking for the bus company…',
       switch_layer: () => 'Changing the globe…',
@@ -322,6 +332,10 @@ export const TEXT = {
     website: '网站',
     links: {
       rooms: '在 Booking.com 看房间和价格',
+      rakuten: '在乐天 Travel 查空房与价格',
+      rakutenBook: '直达乐天 Travel 预订此房型',
+      googleFlights: '在 Google Flights 查价订票',
+      skyscanner: '在 Skyscanner 比价',
       website: '官网',
       google: '在 Google 地图看评价和预订',
       phone: '打电话',
@@ -334,6 +348,11 @@ export const TEXT = {
       `${j.arrive} 到，${duration(j.minutes, 'zh')}，${j.changes ? `换乘 ${j.changes} 次` : '不用换乘'}${j.total_walk_minutes ? `，步行 ${j.total_walk_minutes} 分钟` : ''}`,
     rideRow: (r) =>
       `${r.line}${r.towards ? `，开往 ${r.towards}` : ''}\n${r.departs} ${r.from} → ${r.arrives} ${r.to}`,
+    airfareRow: (o) =>
+      `${o.departs} → ${o.arrives} · ${o.stops ? `中转 ${o.stops} 次` : '直飞'}`,
+    prepareOrder: '本机浏览器自动备单',
+    prepareSent: '已在你本机浏览器打开并预填，请在付款页核对后自行确认。',
+    prepareFailed: '本机备单桥未启动，请先在电脑运行备单脚本。',
     busNote: ({ company, sign }) =>
       `${company}（${sign}）只在自己的官方页面公布时刻，发车时间以那里为准，Google 的时间可能有出入。`,
     busRide: ({ hub, part, minutes_kept_free: kept }) =>
@@ -414,6 +433,7 @@ export const TEXT = {
     thinking: '正在理解问题…',
     looking: {
       find_places: (p) => `正在找${p ? ` ${p} ` : ''}附近的地方…`,
+      find_airfares: (p) => `正在查${p ? `飞往 ${p} ` : ''}的机票…`,
       plan_route: (p) => `正在规划${p ? `去 ${p} ` : ''}的路线…`,
       town_buses: () => '正在找当地的公交公司…',
       switch_layer: () => '正在调整地球…',
@@ -529,6 +549,10 @@ export const TEXT = {
     website: 'ウェブサイト',
     links: {
       rooms: 'Booking.com で部屋と料金を見る',
+      rakuten: '楽天トラベルで空室・料金を見る',
+      rakutenBook: '楽天トラベルでこのプランを予約',
+      googleFlights: 'Google フライトで検索・予約',
+      skyscanner: 'スカイスキャナーで比較',
       website: '公式サイト',
       google: 'Google マップで口コミと予約を見る',
       phone: '電話する',
@@ -541,6 +565,11 @@ export const TEXT = {
       `${j.arrive} 着、${duration(j.minutes, 'ja')}、${j.changes ? `乗換 ${j.changes} 回` : '乗換なし'}${j.total_walk_minutes ? `、徒歩 ${j.total_walk_minutes} 分` : ''}`,
     rideRow: (r) =>
       `${r.line}${r.towards ? ` ${r.towards}行` : ''}\n${r.departs} ${r.from} → ${r.arrives} ${r.to}`,
+    airfareRow: (o) =>
+      `${o.departs} → ${o.arrives} · ${o.stops ? `経由 ${o.stops} 回` : '直行便'}`,
+    prepareOrder: '自分のブラウザで自動入力',
+    prepareSent: 'ローカルのブラウザで入力画面を開きました。お支払いはご自身で確定してください。',
+    prepareFailed: 'ローカル予約ブリッジが起動していません。',
     busNote: ({ company, sign }) =>
       `${sign}の時刻は公式ページだけで公開されています。発車時刻は公式ページでご確認ください。Google の時刻は異なる場合があります。`,
     busRide: ({ hub, part, minutes_kept_free: kept }) =>
@@ -629,6 +658,7 @@ export const TEXT = {
     thinking: '質問を読んでいます…',
     looking: {
       find_places: (p) => `${p ? `${p} ` : ''}付近を探しています…`,
+      find_airfares: (p) => `${p ? `${p} 行き` : ''}航空券を調べています…`,
       plan_route: (p) => `${p ? `${p} ` : ''}までの経路を調べています…`,
       town_buses: () => '地元のバス会社を探しています…',
       switch_layer: () => '地球の表示を変えています…',

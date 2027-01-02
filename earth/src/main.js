@@ -3,6 +3,7 @@
  * Text and the question box work before the globe arrives, and without it.
  */
 import { createColumn } from './column.js';
+import { createBridge } from './bridge.js';
 import { askEarth } from './ask.js';
 import { createGuess } from './guess.js';
 import { createLayout } from './layout.js';
@@ -328,6 +329,18 @@ function setLayer(name, on) {
   column.updateLayer(name);
 }
 
+const bridge = createBridge();
+
+async function prepareOrder(payload) {
+  try {
+    await bridge.prepare(payload);
+    notice(t.prepareSent, 7);
+  } catch (error) {
+    console.warn('[earth] bridge:', error?.message || error);
+    notice(t.prepareFailed, 7);
+  }
+}
+
 const column = createColumn({
   root: $('talk'),
   lang,
@@ -335,6 +348,8 @@ const column = createColumn({
     goTo,
     ask,
     ride,
+    canPrepare: () => bridge.online,
+    prepare: prepareOrder,
     trainOf: (id) => trains?.find(id),
     setLayer,
     layer: layerState,
@@ -347,6 +362,7 @@ const column = createColumn({
       pinTo(null);
       focusQuake = null;
       markers?.setPlaces([]);
+      markers?.setArc([]);
       void markers?.setRoute(null);
       if (world) showWorld();
     },
@@ -377,8 +393,12 @@ function showFound({ facts, map }) {
   if (map.layer === 'flights')
     void loadFlights({ lat: map.lat, lon: map.lon }, { force: true });
   markers.setPlaces(map.spots ? map.items : []);
+  markers.setArc(map.arc ?? []);
   if (facts.kind === 'route') {
     void markers.setRoute(map.line);
+    markers.setPlaces(map.ends);
+  }
+  if (facts.kind === 'airfares' && map.ends) {
     markers.setPlaces(map.ends);
   }
   void globe.goTo(map).then(() => markers.settle());

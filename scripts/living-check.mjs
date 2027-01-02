@@ -66,12 +66,20 @@ try {
     return Boolean(r && r.width > 40 && r.height > 10 && r.bottom <= innerHeight);
   });
 
-  // 3. Test free FPS roam: enter, hold KeyW, verify position moves & stays above ground.
+  // 3. Test free FPS roam: enter, drag left (heading must increase), hold KeyW.
   await page.evaluate(() => window.__earth.atmosphere.setMode('sunset'));
   const before = await page.evaluate(async () => {
     await window.__earth.roam.enter();
     return window.__earth.roam.at;
   });
+  await page.mouse.move(720, 450);
+  await page.mouse.down({ button: 'left' });
+  await page.mouse.move(620, 450, { steps: 6 });
+  await page.mouse.up({ button: 'left' });
+  await wait(150);
+  const afterDrag = await page.evaluate(() => window.__earth.roam.at);
+  const dragTurn = ((afterDrag.heading - before.heading + 540) % 360) - 180;
+
   await page.keyboard.down('KeyW');
   await wait(900);
   await page.keyboard.up('KeyW');
@@ -92,13 +100,26 @@ try {
       : 0;
 
   console.log(
-    JSON.stringify({ counts, creditsOk, before, after, movedM: Math.round(movedM), errors }, null, 2),
+    JSON.stringify(
+      {
+        counts,
+        creditsOk,
+        before,
+        dragTurn: Number(dragTurn.toFixed(1)),
+        after,
+        movedM: Math.round(movedM),
+        errors,
+      },
+      null,
+      2,
+    ),
   );
 
   const ok =
     counts.trains.all > 0 &&
     counts.traffic > 0 &&
     creditsOk &&
+    dragTurn > 5 &&
     movedM > 10 &&
     errors.length === 0;
   process.exitCode = ok ? 0 : 1;

@@ -10,6 +10,8 @@ const SOURCES = {
   places: ['OpenStreetMap', 'https://www.openstreetmap.org/copyright'],
   roads: ['OpenStreetMap', 'https://www.openstreetmap.org/copyright'],
   transit: ['Transitous', 'https://transitous.org/sources/'],
+  rakuten: ['Rakuten Travel', 'https://travel.rakuten.co.jp/'],
+  duffel: ['Duffel', 'https://duffel.com/'],
   ships: ['Digitraffic / AISStream', 'https://www.digitraffic.fi/en/marine/'],
 };
 
@@ -179,10 +181,12 @@ export function createColumn({ root, lang, act }) {
     line.append(` ${t.updated(clock(at, lang))}`);
     return line;
   }
-  const linkRow = (links, name, spot) => {
+  const linkRow = (links, name, spot, prep) => {
     const items = (links ?? []).map(({ kind, url, name: of }) =>
       outside(url, of ? t.links[kind](of) : t.links[kind]),
     );
+    if (prep && act.canPrepare?.())
+      items.unshift(button(t.prepareOrder, () => act.prepare(prep), 'action'));
     if (spot)
       items.push(
         button(t.walk, () => act.walk(spot), 'inline'),
@@ -211,13 +215,33 @@ export function createColumn({ root, lang, act }) {
     return box;
   }
 
-  const journeyRow = (journey) =>
-    row({
+  const journeyRow = (journey, date) => {
+    const first = journey.rides?.[0];
+    const last = journey.rides?.[journey.rides.length - 1];
+    const prep = first && {
+      kind: 'shinkansen',
+      from: first.from,
+      to: last?.to || first.to,
+      date: date || null,
+      departs: first.departs,
+      line: first.line,
+      rides: journey.rides,
+    };
+    return row({
       figure: journey.leave,
       tone: 'time',
       title: t.journeySum(journey),
       detail: journey.rides.map(t.rideRow).join('\n'),
+      extra:
+        prep && act.canPrepare?.()
+          ? el(
+              'div',
+              { class: 'links' },
+              button(t.prepareOrder, () => act.prepare(prep), 'action'),
+            )
+          : null,
     });
+  };
   const busNote = ({ buses }, { sign }) =>
     buses && t.busNote({ company: buses.company, sign });
 
@@ -275,14 +299,48 @@ export function createColumn({ root, lang, act }) {
     if (facts.kind === 'places')
       return facts.places.map((place, index) =>
         row({
-          figure: String(index + 1),
+          figure: place.price_yen ? place.price : String(index + 1),
           tone: 'amber',
           title: place.name,
           detail: placeDetail(place),
           onclick: visit(index, 0.25, true),
-          extra: linkRow(map.items[index].links, place.name, map.items[index]),
+          extra: linkRow(
+            map.items[index].links,
+            place.name,
+            map.items[index],
+            map.items[index].prep,
+          ),
         }),
       );
+    if (facts.kind === 'airfares')
+      return [
+        ...(facts.offers ?? []).map((offer) =>
+          row({
+            figure: offer.price || offer.departs,
+            tone: 'amber',
+            title: `${offer.airline}${offer.flight ? ` ${offer.flight}` : ''} · ${offer.from} → ${offer.to}`,
+            detail: t.airfareRow(offer),
+            extra: linkRow(map.links, null, null, {
+              ...map.prep,
+              offerId: offer.offerId,
+              flight: offer.flight,
+            }),
+          }),
+        ),
+        row({
+          figure: `${facts.from_code}→${facts.to_code}`,
+          tone: 'time',
+          title: `${facts.from} → ${facts.to}`,
+          detail: [
+            dated(facts.date, lang),
+            facts.return_date && `↩ ${dated(facts.return_date, lang)}`,
+            `${facts.distance_km.toLocaleString('en-US')} km`,
+          ]
+            .filter(Boolean)
+            .join(' · '),
+          extra: linkRow(map.links, null, null, map.prep),
+        }),
+      ];
     if (facts.kind === 'street' || (facts.kind === 'place' && map.radiusKm < 5))
       return [
         row({
@@ -306,7 +364,7 @@ export function createColumn({ root, lang, act }) {
       ];
     if (facts.kind === 'route')
       return [
-        ...(facts.journeys ?? []).map(journeyRow),
+        ...(facts.journeys ?? []).map((j) => journeyRow(j, facts.date)),
         row({
           figure: '',
           title: [

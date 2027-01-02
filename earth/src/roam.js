@@ -170,7 +170,7 @@ export function createRoam({ widget, rig, draw, onChange }) {
     const dy = event.clientY - drag.y;
     drag.x = event.clientX;
     drag.y = event.clientY;
-    heading = (heading + dx * LOOK_SENS + Math.PI * 2) % (Math.PI * 2);
+    heading = (heading - dx * LOOK_SENS + Math.PI * 2) % (Math.PI * 2);
     pitch = clamp(
       pitch - dy * LOOK_SENS,
       toRadians(-82),

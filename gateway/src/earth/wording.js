@@ -71,7 +71,13 @@ const PHRASES = {
       `Satellites made ${f.fire_detections} fire detections in the past 24 hours, ${p}.`,
     fire: (s) => ` The strongest spot is in ${s}.`,
     rated: ([p]) =>
-      `First on Google Maps: ${p.name}${p.rating ? `, rated ${p.rating} by ${p.reviews} people` : ''}, ${p.distance_m} m away.`,
+      p
+        ? `First result: ${p.name}${p.price ? ` (${p.price})` : ''}${p.rating ? `, rated ${p.rating} by ${p.reviews} people` : ''}, ${p.distance_m} m away.`
+        : 'No matching places were found there.',
+    airfares: (f) =>
+      f.offers?.[0]
+        ? `${f.from} to ${f.to} on ${f.date}: from ${f.offers[0].price} (${f.offers[0].airline}, ${f.offers[0].departs}–${f.offers[0].arrives}).`
+        : `${f.from} to ${f.to} on ${f.date} is ${f.distance_km} km. Open the links below to compare fares and book.`,
     routeNow: (f) =>
       `${f.from} to ${f.to} is ${f.distance_km} km and takes ${f.minutes_now} minutes now.`,
     places: (f) =>
@@ -108,7 +114,13 @@ const PHRASES = {
       `过去 24 小时，卫星在${p}探测到 ${f.fire_detections} 个火点。`,
     fire: (s) => `最强的一处在${s}。`,
     rated: ([p]) =>
-      `Google Maps 排在第一的是 ${p.name}${p.rating ? `，${p.reviews} 人评分 ${p.rating}` : ''}，距离 ${p.distance_m} 米。`,
+      p
+        ? `排在第一的是 ${p.name}${p.price ? `（${p.price}）` : ''}${p.rating ? `，${p.reviews} 人评分 ${p.rating}` : ''}，距离 ${p.distance_m} 米。`
+        : '附近没有找到符合条件的地点。',
+    airfares: (f) =>
+      f.offers?.[0]
+        ? `${f.date} 从 ${f.from} 飞往 ${f.to}，最低 ${f.offers[0].price}（${f.offers[0].airline}，${f.offers[0].departs}–${f.offers[0].arrives}）。`
+        : `${f.date} 从 ${f.from} 飞往 ${f.to}，航距约 ${f.distance_km} 公里。点下面链接直接查价订票。`,
     routeNow: (f) =>
       `从 ${f.from} 到 ${f.to} 全程 ${f.distance_km} 公里，现在出发要 ${f.minutes_now} 分钟。`,
     places: (f) =>
@@ -144,7 +156,13 @@ const PHRASES = {
       `過去 24 時間に、衛星が${p}で ${f.fire_detections} 件の火災を検知しました。`,
     fire: (s) => `最も強いのは${s}です。`,
     rated: ([p]) =>
-      `Google Maps の先頭は ${p.name}${p.rating ? `、${p.reviews} 人の評価は ${p.rating}` : ''}、${p.distance_m} m です。`,
+      p
+        ? `先頭は ${p.name}${p.price ? `（${p.price}）` : ''}${p.rating ? `、${p.reviews} 人の評価は ${p.rating}` : ''}、${p.distance_m} m です。`
+        : '該当する場所は見つかりませんでした。',
+    airfares: (f) =>
+      f.offers?.[0]
+        ? `${f.date} の ${f.from} から ${f.to} は最安 ${f.offers[0].price}（${f.offers[0].airline}、${f.offers[0].departs}〜${f.offers[0].arrives}）です。`
+        : `${f.date} の ${f.from} から ${f.to} は約 ${f.distance_km} km です。下のリンクから料金確認・予約ができます。`,
     routeNow: (f) =>
       `${f.from} から ${f.to} まで ${f.distance_km} km、いま出発すると ${f.minutes_now} 分です。`,
     places: (f) =>

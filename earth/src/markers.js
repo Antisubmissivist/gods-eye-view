@@ -48,12 +48,46 @@ const numbered = (number) =>
     pen.fillText(String(number), 0, 2);
   });
 
+/** Price pill pin for hotels with live rates (e.g. "1 · ¥12,800"). */
+const pricedPin = (number, badge) => {
+  const label = `${number} · ${badge}`;
+  const canvas = document.createElement('canvas');
+  const pen = canvas.getContext('2d');
+  pen.font = '700 26px Archivo, sans-serif';
+  const w = Math.max(120, Math.ceil(pen.measureText(label).width) + 34);
+  const h = 52;
+  canvas.width = w;
+  canvas.height = h;
+  pen.font = '700 26px Archivo, sans-serif';
+  const r = h / 2;
+  pen.beginPath();
+  pen.moveTo(r, 3);
+  pen.lineTo(w - r, 3);
+  pen.arcTo(w - 3, 3, w - 3, r, r - 3);
+  pen.arcTo(w - 3, h - 3, w - r, h - 3, r - 3);
+  pen.lineTo(r, h - 3);
+  pen.arcTo(3, h - 3, 3, r, r - 3);
+  pen.arcTo(3, 3, r, 3, r - 3);
+  pen.closePath();
+  pen.fillStyle = '#ffb347';
+  pen.fill();
+  pen.lineWidth = 4;
+  pen.strokeStyle = '#05070a';
+  pen.stroke();
+  pen.fillStyle = '#05070a';
+  pen.textAlign = 'center';
+  pen.textBaseline = 'middle';
+  pen.fillText(label, w / 2, h / 2 + 1);
+  return canvas;
+};
+
 export function createMarkers({ scene, draw, rig }) {
   const collection = () =>
     scene.primitives.add(new Cesium.BillboardCollection());
   const fires = collection();
   const places = collection();
   const self = collection();
+  const arcs = scene.primitives.add(new Cesium.PolylineCollection());
   let route = null;
   let routeTurn = 0;
   const fit = () => {
@@ -100,20 +134,42 @@ export function createMarkers({ scene, draw, rig }) {
       hideFar();
       draw();
     },
-    /** Numbered pins, in the order of the list beside the map. */
+    /** Numbered pins (or price pills for hotels), in the order of the list. */
     setPlaces(items) {
       places.removeAll();
       const ground = rig.ground();
-      items.forEach((item, index) =>
+      items.forEach((item, index) => {
+        const hasBadge = Boolean(item.badge);
         places.add({
           ...above,
           position: Cartesian3.fromDegrees(item.lon, item.lat, ground + 25),
-          image: numbered(index + 1),
-          imageId: `place-${index + 1}`,
-          scale: 0.52,
+          image: hasBadge
+            ? pricedPin(index + 1, item.badge)
+            : numbered(index + 1),
+          imageId: hasBadge
+            ? `place-${index + 1}-${item.badge}`
+            : `place-${index + 1}`,
+          scale: hasBadge ? 0.54 : 0.52,
           id: { kind: 'place', index },
-        }),
-      );
+        });
+      });
+      draw();
+    },
+    /** Elevated 3D great-circle flight arc (`[lon, lat, altM][]`). */
+    setArc(points) {
+      arcs.removeAll();
+      if (points?.length >= 2) {
+        arcs.add({
+          positions: points.map(([lon, lat, alt = 0]) =>
+            Cartesian3.fromDegrees(lon, lat, alt),
+          ),
+          width: 4.5,
+          material: Cesium.Material.fromType('PolylineGlow', {
+            glowPower: 0.25,
+            color: AMBER,
+          }),
+        });
+      }
       draw();
     },
     /** Put the pins on the ground once its height is known. */
