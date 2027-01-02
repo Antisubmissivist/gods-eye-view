@@ -370,23 +370,23 @@ export function createTraffic({ widget, rig, mobile, strong, draw, onStatus }) {
     }
     if (!flatGround) {
       const tracked = chosen && cars.find((c) => c.id === chosen);
-      if (tracked && now - (tracked.floorAt ?? 0) > 65) {
+      if (tracked && now - (tracked.floorAt ?? 0) > 220) {
         tracked.floorAt = now;
         const h = rig.groundAt(toRadians(tracked.lat), toRadians(tracked.lon));
         if (h !== undefined)
           tracked.floor =
             tracked.floor === undefined
               ? h
-              : tracked.floor + (h - tracked.floor) * 0.45;
+              : tracked.floor + (h - tracked.floor) * 0.4;
       }
-      if (now - lastFloorAt > 70) {
+      if (now - lastFloorAt > 450) {
         lastFloorAt = now;
         const modeled = cars.filter((c) => c.model && c.id !== chosen);
         if (modeled.length) {
           const c = modeled[floorTurn++ % modeled.length];
           const h = rig.groundAt(toRadians(c.lat), toRadians(c.lon));
           if (h !== undefined)
-            c.floor = c.floor === undefined ? h : c.floor + (h - c.floor) * 0.5;
+            c.floor = c.floor === undefined ? h : c.floor + (h - c.floor) * 0.45;
         }
       }
     }

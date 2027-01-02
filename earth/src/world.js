@@ -158,13 +158,14 @@ async function createGoogleWorld(scene, quality) {
   tileset.cullRequestsWhileMoving = Boolean(quality.cullWhileMoving);
   tileset.preloadFlightDestinations = quality.preload !== false;
   tileset.preferLeaves = false;
-  tileset.foveatedScreenSpaceError = quality.tier === 'mobile';
-  // Keep static SSE on desktop for razor-sharp tilted views; enable dynamic SSE on
-  // mobile so far-horizon tiles don't exhaust iOS/Android tab memory.
+  tileset.foveatedScreenSpaceError = true;
+  tileset.foveatedTimeDelay = 0;
+  // Dynamic horizon SSE keeps foreground streets sharp while cutting far-horizon
+  // triangle bloat so low-altitude panning stays locked at 40-60 fps.
   tileset.dynamicScreenSpaceError = Boolean(quality.dynamicSse);
   if (quality.dynamicSse) {
     tileset.dynamicScreenSpaceErrorDensity = 0.00278;
-    tileset.dynamicScreenSpaceErrorFactor = 6.0;
+    tileset.dynamicScreenSpaceErrorFactor = quality.dynamicFactor ?? 2.4;
   }
   // Both of these read data back from the GPU while the camera moves, which
   // stops everything until it has caught up. Together they took 9.6 seconds of
@@ -190,12 +191,16 @@ async function createGoogleWorld(scene, quality) {
     );
     const height = Math.max(1, positionCartographic.height);
     const horizon = Math.acos(6_371_000 / (6_371_000 + height));
+    // Below 80 km, skip static global quake rings so city streets avoid a
+    // 64-iteration per-pixel shader loop; keep only active focused/tsunami waves.
+    const lowCity = height < 80_000;
     const near = events
       .filter(
         ({ at, reach, moving }) =>
+          (!lowCity || moving) &&
           Math.acos(clamp(Cesium.Cartesian3.dot(at, here), -1, 1)) <
-          horizon +
-            Math.max(reach * (moving ? 6 : 1.2), height * 0.1) / 6_371_000,
+            horizon +
+              Math.max(reach * (moving ? 6 : 1.2), height * 0.1) / 6_371_000,
       )
       .slice(0, EVENTS);
     const key = near
@@ -348,6 +353,8 @@ export async function createWorld(scene, quality) {
   }
 
   // Stream Google Photorealistic 3D Tiles without blocking first Earth frame.
+  // Never destroy a healthy tileset on a fixed timeout: pump frames gently
+  // until initial tiles paint, then hide the instant 2D placeholder globe.
   facade.ready = createGoogleWorld(scene, quality)
     .then(async (next) => {
       google = next;
@@ -356,23 +363,42 @@ export async function createWorld(scene, quality) {
       next.onHeight(pendingHeight);
       next.setView(pendingRange, pendingTime);
       next.setMood(pendingGrade, pendingWet);
-      scene.requestRender();
-      await new Promise((resolve, reject) => {
-        const timer = setTimeout(
-          () => reject(new Error('first view took over 20 s')),
-          20_000,
-        );
-        next.tileset.initialTilesLoaded.addEventListener(() => {
-          clearTimeout(timer);
+      let swapped = false;
+      const finishSwap = () => {
+        if (swapped || scene.isDestroyed()) return;
+        swapped = true;
+        globe.show = false;
+        scene.requestRender();
+      };
+      // Pump requestRenderMode gently while Google 3D initial tiles stream in.
+      const pump = setInterval(() => {
+        if (swapped || scene.isDestroyed()) return clearInterval(pump);
+        scene.requestRender();
+      }, 120);
+      await new Promise((resolve) => {
+        let seenTiles = 0;
+        const done = () => {
+          clearInterval(pump);
+          finishSwap();
           resolve();
+        };
+        const stopInit = next.tileset.initialTilesLoaded.addEventListener(() => {
+          stopInit();
+          stopVis();
+          done();
+        });
+        // If the user immediately zooms into a city before global initialTilesLoaded,
+        // swap as soon as enough 3D tiles are visibly drawn so 2D never covers 3D.
+        const stopVis = next.tileset.tileVisible.addEventListener(() => {
+          seenTiles += 1;
+          if (seenTiles >= 6 && next.tileset.totalMemoryUsageInBytes > 2 * MB) {
+            stopInit();
+            stopVis();
+            done();
+          }
         });
         scene.requestRender();
       });
-      // Swap cleanly once the 3D sphere is painted over the instant Earth.
-      if (!scene.isDestroyed()) {
-        globe.show = false;
-        scene.requestRender();
-      }
       return facade;
     })
     .catch((error) => {

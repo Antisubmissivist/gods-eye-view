@@ -313,8 +313,8 @@ test('mobile detection enforces strict VRAM, MSAA, and dynamic SSE caps while de
 
   const rtx = pickQuality({ renderer: 'NVIDIA GeForce RTX 4080', mobile: false });
   assert.equal(rtx.tier, 'strong');
-  assert.equal(rtx.msaa, 4);
-  assert.equal(rtx.dynamicSse, false);
+  assert.equal(rtx.msaa, 2);
+  assert.equal(rtx.dynamicSse, true);
   assert.ok(rtx.cacheBytes >= 1024 * 1024 * 1024);
 });
 

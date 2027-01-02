@@ -95,25 +95,49 @@ function notice(text, seconds = 5) {
 
 /* ---- the label that follows one thing on the globe ---- */
 
+let mapWidth = $('map').clientWidth;
+let pinWidth = 0;
+let lastPinX = NaN;
+let lastPinY = NaN;
+addEventListener('resize', () => {
+  mapWidth = $('map').clientWidth;
+});
+
 function placePin() {
   const pin = $('pin');
-  if (!pinned || !markers) return void (pin.hidden = true);
+  if (!pinned || !markers) {
+    if (!pin.hidden) pin.hidden = true;
+    return;
+  }
   const live =
     pinned.id &&
     (actors?.find(pinned.id) ||
       trains?.find(pinned.id) ||
       traffic?.find(pinned.id));
   const at = markers.onScreen(live || pinned);
-  pin.hidden = !at;
-  if (!at) return;
-  const room = $('map').clientWidth - pin.offsetWidth - 12;
-  const x = at.x + 20 <= room ? at.x + 20 : at.x - 20 - pin.offsetWidth;
-  pin.style.transform = `translate(${Math.max(12, x)}px, ${at.y - 50}px)`;
+  if (!at) {
+    if (!pin.hidden) pin.hidden = true;
+    return;
+  }
+  if (pin.hidden) {
+    pin.hidden = false;
+    if (!pinWidth) pinWidth = pin.offsetWidth;
+  }
+  const room = mapWidth - pinWidth - 12;
+  const x = Math.max(12, at.x + 20 <= room ? at.x + 20 : at.x - 20 - pinWidth);
+  const y = at.y - 50;
+  if (Math.abs(x - lastPinX) < 0.5 && Math.abs(y - lastPinY) < 0.5) return;
+  lastPinX = x;
+  lastPinY = y;
+  pin.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
 }
 
 function pinTo(target) {
   pinned = target;
-  $('pin').textContent = target?.label ?? '';
+  const pin = $('pin');
+  pin.textContent = target?.label ?? '';
+  pinWidth = target?.label ? pin.offsetWidth : 0;
+  lastPinX = lastPinY = NaN;
   actors?.choose(target?.id ?? null);
   trains?.choose(target?.id ?? null);
   traffic?.choose(target?.id ?? null);

@@ -155,16 +155,27 @@ export function createRig({ widget, world, still }) {
     camera._currentFlight = undefined;
   };
 
-  function groundAt(lat, lon) {
+  const floorCache = new Map();
+
+  function groundAt(lat, lon, { exact = false } = {}) {
     const { tileset } = world;
     if (!tileset || !tileset.show) return 0;
+    const key = `${Math.round(lat * 140_000)},${Math.round(lon * 140_000)}`;
+    const now = performance.now();
+    const cached = floorCache.get(key);
+    if (!exact && cached && now - cached.at < 30_000) return cached.h;
+    // Never stall the GPU pipeline during active dragging, zooming, or flying.
+    if (!exact && (drag || Math.abs(wheel) > 1 || flight)) return cached?.h;
     // Heights are only given while this is on, and it is costly to leave on.
     tileset.enableCollision = true;
     const height = tileset.getHeight(new Cartographic(lon, lat), scene);
     tileset.enableCollision = false;
-    if (!Number.isFinite(height)) return undefined;
+    if (!Number.isFinite(height)) return cached?.h;
     // In the sea Google shows the bottom, kilometres down. Stay above water.
-    return height < SEABED ? 0 : height;
+    const clean = height < SEABED ? 0 : height;
+    if (floorCache.size > 256) floorCache.clear();
+    floorCache.set(key, { h: clean, at: now });
+    return clean;
   }
 
   /** Ground height in the middle of the view, asked for only after moving. */

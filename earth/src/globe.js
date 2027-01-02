@@ -24,12 +24,13 @@ const MB = 1024 * 1024;
 export const QUALITY = {
   mobile: {
     tier: 'mobile',
-    pixels: 900_000,
+    pixels: 850_000,
     least: 0.75,
-    maxScale: 1.75,
+    maxScale: 1.65,
     msaa: 1,
-    error: 14,
+    error: 18,
     dynamicSse: true,
+    dynamicFactor: 5.0,
     cullWhileMoving: true,
     preload: false,
     downloads: 10,
@@ -39,33 +40,35 @@ export const QUALITY = {
   },
   light: {
     tier: 'light',
-    pixels: 2_400_000,
-    least: 1,
-    maxScale: 3,
-    msaa: 4,
-    error: 10,
-    dynamicSse: false,
+    pixels: 1_250_000,
+    least: 0.85,
+    maxScale: 1.5,
+    msaa: 2,
+    error: 15,
+    dynamicSse: true,
+    dynamicFactor: 2.4,
     cullWhileMoving: false,
     preload: true,
-    downloads: 20,
-    maxRequests: 64,
-    cacheBytes: 1024 * MB,
-    overflowBytes: 384 * MB,
+    downloads: 16,
+    maxRequests: 48,
+    cacheBytes: 512 * MB,
+    overflowBytes: 256 * MB,
   },
   strong: {
     tier: 'strong',
-    pixels: 4_200_000,
+    pixels: 2_600_000,
     least: 1,
-    maxScale: 3,
-    msaa: 4,
-    error: 6,
-    dynamicSse: false,
+    maxScale: 2,
+    msaa: 2,
+    error: 10,
+    dynamicSse: true,
+    dynamicFactor: 2.0,
     cullWhileMoving: false,
     preload: true,
-    downloads: 30,
+    downloads: 24,
     maxRequests: 64,
-    cacheBytes: 1536 * MB,
-    overflowBytes: 512 * MB,
+    cacheBytes: 1024 * MB,
+    overflowBytes: 384 * MB,
   },
 };
 
@@ -141,7 +144,7 @@ export async function createGlobe({
     requestRenderMode: true,
     maximumRenderTimeChange: Infinity,
     orderIndependentTranslucency: false,
-    msaaSamples: mobile ? QUALITY.mobile.msaa : 4,
+    msaaSamples: mobile ? QUALITY.mobile.msaa : 2,
     creditContainer,
     contextOptions: {
       webgl: { powerPreference: mobile ? 'default' : 'high-performance' },
@@ -156,6 +159,7 @@ export async function createGlobe({
   scene.atmosphere.lighting = Cesium.DynamicAtmosphereLightingType.SUNLIGHT;
   scene.skyAtmosphere.atmosphereLightIntensity = 14;
   const quality = chooseQuality(scene.context, mobile);
+  scene.msaaSamples = quality.msaa;
   const draw = () => scene.requestRender();
   const cosmos = createCosmos({ scene, mobile, draw });
   const sharpen = () => {
@@ -175,15 +179,20 @@ export async function createGlobe({
   canvas.addEventListener('webglcontextlost', onContextLost, false);
   const controller = scene.screenSpaceCameraController;
   controller.minimumZoomDistance = 80;
-  controller.maximumZoomDistance = 40_000_000;
+  controller.maximumZoomDistance = 90_000_000;
   camera.percentageChanged = 0.05;
   const start = homeView(canvas, free);
+  const skipIntro =
+    still.matches ||
+    (typeof location !== 'undefined' && /#v=/.test(location.hash));
+  // Cinematic deep-space intro: start far out in the starry cosmos and glide
+  // smoothly into the full Earth so it emerges seamlessly rather than popping in.
+  const introRange = skipIntro
+    ? start.range
+    : Math.min(72_000_000, start.range * 3.1);
+  const introLon = skipIntro ? start.lon : start.lon - 10;
   camera.setView({
-    destination: Cesium.Cartesian3.fromDegrees(
-      start.lon,
-      start.lat,
-      start.range,
-    ),
+    destination: Cesium.Cartesian3.fromDegrees(introLon, start.lat, introRange),
   });
 
   const world = await createWorld(scene, quality);
@@ -193,6 +202,41 @@ export async function createGlobe({
   document.addEventListener('visibilitychange', onVisibility);
   const height = () => camera.positionCartographic.height;
   const rig = createRig({ widget, world, still: () => still.matches });
+
+  let introRaf = 0;
+  const stopIntro = () => {
+    if (!introRaf) return;
+    cancelAnimationFrame(introRaf);
+    introRaf = 0;
+    controller.maximumZoomDistance = 40_000_000;
+  };
+  if (!skipIntro) {
+    const t0 = performance.now();
+    const duration = 1350;
+    const cancel = () => stopIntro();
+    canvas.addEventListener('pointerdown', cancel, { once: true });
+    canvas.addEventListener('wheel', cancel, { once: true, passive: true });
+    const stepIntro = (now) => {
+      if (scene.isDestroyed() || rig.moving || rig.chasing) return stopIntro();
+      const u = clamp((now - t0) / duration, 0, 1);
+      // Quintic ease-out: glides boldly out of deep space and lands like silk.
+      const ease = 1 - (1 - u) ** 5;
+      const r = introRange + (start.range - introRange) * ease;
+      const lon = introLon + (start.lon - introLon) * ease;
+      camera.setView({
+        destination: Cesium.Cartesian3.fromDegrees(lon, start.lat, r),
+      });
+      draw();
+      if (u < 1) {
+        introRaf = requestAnimationFrame(stepIntro);
+      } else {
+        stopIntro();
+      }
+    };
+    introRaf = requestAnimationFrame(stepIntro);
+  } else {
+    controller.maximumZoomDistance = 40_000_000;
+  }
 
   /** How many pixels wide one radian is in the middle of the screen. */
   const focal = () =>
@@ -229,6 +273,7 @@ export async function createGlobe({
     },
     /** Show an area from above, or a spot from a low, tilted camera. */
     goTo({ lat, lon, radiusKm, close, tilt }) {
+      stopIntro();
       const pitch = toRadians(close ? -34 : tilt ? -48 : -90);
       const metres = radiusKm * 1000;
       // Where an answer covers the lower part, step back until most of the
@@ -308,6 +353,7 @@ export async function createGlobe({
       );
     },
     destroy() {
+      stopIntro();
       cosmos.destroy();
       rig.destroy();
       removeEventListener('resize', sharpen);

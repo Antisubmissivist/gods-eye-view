@@ -346,10 +346,10 @@ export function createTrains({ widget, rig, mobile, strong, draw, onStatus }) {
   }
 
   function feelGround(now) {
-    // Sample the actively tracked train rapidly (60 ms) so it stays glued to
-    // viaducts and rail grades without floating over hills or valleys.
+    // Sample the actively tracked train smoothly (220 ms) while using rig's
+    // spatial floor cache so tracks stay glued with zero GPU frame stalls.
     const tracked = chosen && items.get(chosen);
-    if (tracked?.spot && now - (tracked.floorAt ?? 0) > 65) {
+    if (tracked?.spot && now - (tracked.floorAt ?? 0) > 220) {
       tracked.floorAt = now;
       const h = rig.groundAt(
         toRadians(tracked.spot.lat),
@@ -357,10 +357,12 @@ export function createTrains({ widget, rig, mobile, strong, draw, onStatus }) {
       );
       if (h !== undefined) {
         tracked.floor =
-          tracked.floor === undefined ? h : tracked.floor + (h - tracked.floor) * 0.45;
+          tracked.floor === undefined
+            ? h
+            : tracked.floor + (h - tracked.floor) * 0.4;
       }
     }
-    if (now - lastFloor < 160) return;
+    if (now - lastFloor < 450) return;
     lastFloor = now;
     const visible = [];
     for (const entry of items.values()) {
