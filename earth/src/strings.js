@@ -32,6 +32,8 @@ export const TEXT = {
       cables: 'Submarine cables',
       trains: 'Live trains & Shinkansen',
       traffic: 'City traffic',
+      plateau: 'Japan 3D buildings (PLATEAU)',
+      splats: '3DGS street scenes',
       transit: 'Buses and trains',
       bikes: 'Shared bikes',
       cameras: 'Road cameras',
@@ -99,9 +101,23 @@ export const TEXT = {
       `${r.line}${r.towards ? ` to ${r.towards}` : ''}\n${r.departs} ${r.from} → ${r.arrives} ${r.to}`,
     airfareRow: (o) =>
       `${o.departs} → ${o.arrives} · ${o.stops ? `${o.stops} stop${o.stops > 1 ? 's' : ''}` : 'direct'}`,
-    prepareOrder: 'Pre-fill in my browser',
-    prepareSent: 'Opened and pre-filled in your local browser. Confirm payment there.',
-    prepareFailed: 'Local booking bridge is not running on this computer.',
+    prepareOrder: 'Open official booking page',
+    prepareSent:
+      'Opened booking page in a new tab and copied trip details for quick paste.',
+    prepareFailed: 'Booking link could not be opened.',
+    yahooTransit: 'Pre-filled timetable & booking (Yahoo Transit)',
+    buildingTitle: 'PLATEAU 3D Building',
+    buildingFacts: (b) =>
+      [
+        b.heightM && `${b.heightM} m tall`,
+        b.floorsAbove && `${b.floorsAbove}F`,
+        b.floorsBelow && `B${b.floorsBelow}`,
+        b.usage,
+        b.yearBuilt && `Built ${b.yearBuilt}`,
+        b.structure,
+      ]
+        .filter(Boolean)
+        .join(' · '),
     busNote: ({ company, sign }) =>
       `${company} (${sign}) publishes its times only on its own page. Go by that page; Google's times may differ.`,
     busRide: ({ hub, part, minutes_kept_free: kept }) =>
@@ -219,6 +235,8 @@ export const TEXT = {
       plan_route: (p) => `Planning the way${p ? ` to ${p}` : ''}…`,
       town_buses: () => 'Looking for the bus company…',
       switch_layer: () => 'Changing the globe…',
+      set_mood: () => 'Adjusting lighting and weather…',
+      start_roam: (p) => `Entering free roam${p ? ` at ${p}` : ''}…`,
       find_flights: (p) => `Looking at aircraft ${p ? `near ${p}` : 'nearby'}…`,
       find_earthquakes: (p) =>
         `Looking at earthquakes ${p ? `in ${p}` : 'worldwide'}…`,
@@ -284,6 +302,8 @@ export const TEXT = {
       cables: '海底光缆',
       trains: '实时电车与新干线',
       traffic: '城市车流',
+      plateau: '日本 3D 语义建筑 (PLATEAU)',
+      splats: '3DGS 高精街区',
       transit: '公交和电车',
       bikes: '共享单车',
       cameras: '道路摄像头',
@@ -350,9 +370,22 @@ export const TEXT = {
       `${r.line}${r.towards ? `，开往 ${r.towards}` : ''}\n${r.departs} ${r.from} → ${r.arrives} ${r.to}`,
     airfareRow: (o) =>
       `${o.departs} → ${o.arrives} · ${o.stops ? `中转 ${o.stops} 次` : '直飞'}`,
-    prepareOrder: '本机浏览器自动备单',
-    prepareSent: '已在你本机浏览器打开并预填，请在付款页核对后自行确认。',
-    prepareFailed: '本机备单桥未启动，请先在电脑运行备单脚本。',
+    prepareOrder: '前往官方订票页',
+    prepareSent: '已在新标签页打开官方预订页，并顺手复制了行程明细方便粘贴。',
+    prepareFailed: '暂时无法打开该预订页面。',
+    yahooTransit: '已预填站名与时刻（Yahoo 乘换案内）',
+    buildingTitle: '日本 PLATEAU 3D 建筑',
+    buildingFacts: (b) =>
+      [
+        b.heightM && `高 ${b.heightM} 米`,
+        b.floorsAbove && `地上 ${b.floorsAbove} 层`,
+        b.floorsBelow && `地下 ${b.floorsBelow} 层`,
+        b.usage,
+        b.yearBuilt && `${b.yearBuilt} 年建`,
+        b.structure,
+      ]
+        .filter(Boolean)
+        .join(' · '),
     busNote: ({ company, sign }) =>
       `${company}（${sign}）只在自己的官方页面公布时刻，发车时间以那里为准，Google 的时间可能有出入。`,
     busRide: ({ hub, part, minutes_kept_free: kept }) =>
@@ -437,6 +470,8 @@ export const TEXT = {
       plan_route: (p) => `正在规划${p ? `去 ${p} ` : ''}的路线…`,
       town_buses: () => '正在找当地的公交公司…',
       switch_layer: () => '正在调整地球…',
+      set_mood: () => '正在切换光影与天气…',
+      start_roam: (p) => `正在进入${p ? ` ${p} ` : '这里'}的自由穿行…`,
       find_flights: (p) => `正在查${p ? ` ${p} ` : '附近'}的飞机…`,
       find_earthquakes: (p) => `正在查${p ? ` ${p} ` : '全球'}的地震…`,
       find_fires: (p) => `正在查${p ? ` ${p} ` : '附近'}的火点…`,
@@ -500,6 +535,8 @@ export const TEXT = {
       cables: '海底ケーブル',
       trains: '電車・新幹線 (3D)',
       traffic: '街の車列',
+      plateau: '日本 3D 建物 (PLATEAU)',
+      splats: '3DGS 街区モデル',
       transit: 'バスと電車',
       bikes: 'シェアサイクル',
       cameras: '道路カメラ',
@@ -567,9 +604,22 @@ export const TEXT = {
       `${r.line}${r.towards ? ` ${r.towards}行` : ''}\n${r.departs} ${r.from} → ${r.arrives} ${r.to}`,
     airfareRow: (o) =>
       `${o.departs} → ${o.arrives} · ${o.stops ? `経由 ${o.stops} 回` : '直行便'}`,
-    prepareOrder: '自分のブラウザで自動入力',
-    prepareSent: 'ローカルのブラウザで入力画面を開きました。お支払いはご自身で確定してください。',
-    prepareFailed: 'ローカル予約ブリッジが起動していません。',
+    prepareOrder: '公式予約ページを開く',
+    prepareSent: '新しいタブで公式予約ページを開き、行程メモをコピーしました。',
+    prepareFailed: '予約ページを開けませんでした。',
+    yahooTransit: '駅名・時刻入力済み（Yahoo! 乗換案内）',
+    buildingTitle: 'PLATEAU 3D 建築物',
+    buildingFacts: (b) =>
+      [
+        b.heightM && `高さ ${b.heightM} m`,
+        b.floorsAbove && `地上 ${b.floorsAbove} 階`,
+        b.floorsBelow && `地下 ${b.floorsBelow} 階`,
+        b.usage,
+        b.yearBuilt && `${b.yearBuilt} 年築`,
+        b.structure,
+      ]
+        .filter(Boolean)
+        .join(' · '),
     busNote: ({ company, sign }) =>
       `${sign}の時刻は公式ページだけで公開されています。発車時刻は公式ページでご確認ください。Google の時刻は異なる場合があります。`,
     busRide: ({ hub, part, minutes_kept_free: kept }) =>
@@ -662,6 +712,8 @@ export const TEXT = {
       plan_route: (p) => `${p ? `${p} ` : ''}までの経路を調べています…`,
       town_buses: () => '地元のバス会社を探しています…',
       switch_layer: () => '地球の表示を変えています…',
+      set_mood: () => '光と天気を切り替えています…',
+      start_roam: (p) => `${p ? `${p} ` : 'ここ'}で自由飛行に入ります…`,
       find_flights: (p) => `${p ? `${p} ` : '付近'}の航空機を調べています…`,
       find_earthquakes: (p) => `${p ? `${p} ` : '世界'}の地震を調べています…`,
       find_fires: (p) => `${p ? `${p} ` : '付近'}の火災を調べています…`,

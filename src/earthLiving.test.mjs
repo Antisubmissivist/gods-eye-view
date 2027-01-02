@@ -6,6 +6,13 @@ import { measureTrack, positionAlong } from '../earth/src/trains.js';
 import { buildRoad, sampleRoad } from '../earth/src/traffic.js';
 import { roamSpeed } from '../earth/src/roam.js';
 import { sunElevation, weatherKind } from '../earth/src/atmosphere.js';
+import { readBuildingFeature } from '../earth/src/plateau.js';
+import { safeSplatUrl } from '../earth/src/splats.js';
+import {
+  safeBookingUrl,
+  shinkansenPortal,
+  yahooTransitLink,
+} from '../earth/src/bridge.js';
 
 test('trainFromTrip keeps rail legs, rejects buses/walks, and decodes polylines', () => {
   const bus = trainFromTrip({
@@ -130,4 +137,40 @@ test('sunElevation and weatherKind return honest lighting and precipitation', ()
   assert.ok(weatherKind(63).rain > 0.5);
   assert.equal(weatherKind(73).kind, 'snow');
   assert.equal(weatherKind(0).rain, 0);
+});
+
+test('PLATEAU building parser, 3DGS URL guard, and online booking helpers work cleanly', () => {
+  const props = {
+    名称: '東京ミッドタウン',
+    用途: '商業施設',
+    計測高さ: 248.12,
+    地上階数: 54,
+    地下階数: 5,
+    建築年: 2007,
+  };
+  const info = readBuildingFeature({
+    getPropertyIds: () => Object.keys(props),
+    getProperty: (k) => props[k],
+  });
+  assert.equal(info.name, '東京ミッドタウン');
+  assert.equal(info.heightM, 248.1);
+  assert.equal(info.floorsAbove, 54);
+  assert.equal(info.floorsBelow, 5);
+
+  assert.equal(safeSplatUrl('https://example.com/scene/tileset.json'), 'https://example.com/scene/tileset.json');
+  assert.equal(safeSplatUrl('javascript:alert(1)'), null);
+
+  assert.equal(shinkansenPortal('のぞみ23号').name, 'SmartEX');
+  assert.equal(shinkansenPortal('はやぶさ14号').name, 'JR Ekinet');
+  assert.ok(safeBookingUrl('https://www.booking.com/searchresults.html?ss=Kyoto'));
+  assert.equal(safeBookingUrl('https://evil.example/phish'), null);
+
+  const yUrl = yahooTransitLink({
+    from: '東京',
+    to: '京都',
+    date: '2027-01-08',
+    departs: '09:03',
+  });
+  assert.ok(yUrl.includes('y=2027'));
+  assert.ok(yUrl.includes('hh=09'));
 });

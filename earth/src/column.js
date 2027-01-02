@@ -1,6 +1,7 @@
 /** The words beside the globe: now, one answer, one thing, or the layers. */
 import { TEXT, ago, clock, dated, localDays } from './strings.js';
 import { LAYER_GROUPS } from './layers.js';
+import { yahooTransitLink } from './bridge.js';
 
 const SOURCES = {
   flights: ['adsb.lol', 'https://www.adsb.lol'],
@@ -12,6 +13,7 @@ const SOURCES = {
   transit: ['Transitous', 'https://transitous.org/sources/'],
   rakuten: ['Rakuten Travel', 'https://travel.rakuten.co.jp/'],
   duffel: ['Duffel', 'https://duffel.com/'],
+  plateau: ['MLIT Project PLATEAU', 'https://www.mlit.go.jp/plateau/'],
   ships: ['Digitraffic / AISStream', 'https://www.digitraffic.fi/en/marine/'],
 };
 
@@ -232,14 +234,14 @@ export function createColumn({ root, lang, act }) {
       tone: 'time',
       title: t.journeySum(journey),
       detail: journey.rides.map(t.rideRow).join('\n'),
-      extra:
-        prep && act.canPrepare?.()
-          ? el(
-              'div',
-              { class: 'links' },
-              button(t.prepareOrder, () => act.prepare(prep), 'action'),
-            )
-          : null,
+      extra: prep
+        ? el(
+            'div',
+            { class: 'links' },
+            button(t.prepareOrder, () => act.prepare(prep), 'action'),
+            outside(yahooTransitLink(prep), t.yahooTransit),
+          )
+        : null,
     });
   };
   const busNote = ({ buses }, { sign }) =>
@@ -509,6 +511,22 @@ export function createColumn({ root, lang, act }) {
 
   /** Something on the globe was clicked. Returns the label to pin there. */
   function showPicked(hit) {
+    if (hit.kind === 'building') {
+      const b = hit.building;
+      const label = b.name || b.usage || t.buildingTitle;
+      const spot =
+        Number.isFinite(hit.lat) && Number.isFinite(hit.lon)
+          ? { lat: hit.lat, lon: hit.lon }
+          : null;
+      detail(
+        label,
+        facts(t.buildingFacts(b)),
+        b.address && facts(b.address),
+        spot && linkRow([], label, spot),
+        sourceLine(['plateau'], Date.now()),
+      );
+      return spot ? { ...spot, label } : null;
+    }
     if (hit.kind === 'train') {
       const { train } = hit;
       const live = act.trainOf?.(train.id);

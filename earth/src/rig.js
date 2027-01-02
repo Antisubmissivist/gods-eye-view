@@ -728,9 +728,9 @@ export function createRig({ widget, world, still }) {
     drag.y = event.clientY;
     if (drag.around) {
       if (!chase) return void (drag = null);
-      chase.turn += dx * TURN;
+      chase.turn -= dx * TURN;
       chase.tilt = clamp(
-        chase.tilt - dy * 0.25,
+        chase.tilt + dy * 0.25,
         chase.cab ? -30 : -85,
         chase.cab ? 25 : -3,
       );
@@ -748,8 +748,8 @@ export function createRig({ widget, world, still }) {
       if (Math.max(across, along) < DECIDE) return;
       drag.way = across >= along ? 'turn' : 'tilt';
     }
-    if (drag.way === 'turn') orbit.yaw += dx * TURN;
-    else orbit.tilt -= dy * TURN * 0.7;
+    if (drag.way === 'turn') orbit.yaw -= dx * TURN;
+    else orbit.tilt += dy * TURN * 0.7;
     scene.requestRender();
   };
   const onUp = (event) => {

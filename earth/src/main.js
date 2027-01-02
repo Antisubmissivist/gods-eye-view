@@ -3,7 +3,7 @@
  * Text and the question box work before the globe arrives, and without it.
  */
 import { createColumn } from './column.js';
-import { createBridge } from './bridge.js';
+import { openOnlineBooking } from './bridge.js';
 import { askEarth } from './ask.js';
 import { createGuess } from './guess.js';
 import { createLayout } from './layout.js';
@@ -60,6 +60,8 @@ let markers = null;
 let actors = null;
 let trains = null;
 let traffic = null;
+let plateau = null;
+let splats = null;
 let roam = null;
 let atmosphere = null;
 let sights = null;
@@ -73,6 +75,8 @@ const base = {
   flights: true,
   trains: true,
   traffic: true,
+  plateau: false,
+  splats: false,
   quakes: true,
   fires: true,
 };
@@ -325,20 +329,15 @@ function setLayer(name, on) {
     }
     if (name === 'trains') trains?.set(on);
     if (name === 'traffic') traffic?.set(on);
+    if (name === 'plateau') void plateau?.set(on);
+    if (name === 'splats') splats?.set(on);
   } else void sights.set(name, on);
   column.updateLayer(name);
 }
 
-const bridge = createBridge();
-
-async function prepareOrder(payload) {
-  try {
-    await bridge.prepare(payload);
-    notice(t.prepareSent, 7);
-  } catch (error) {
-    console.warn('[earth] bridge:', error?.message || error);
-    notice(t.prepareFailed, 7);
-  }
+function prepareOrder(payload) {
+  if (openOnlineBooking(payload)) notice(t.prepareSent, 7);
+  else notice(t.prepareFailed, 7);
 }
 
 const column = createColumn({
@@ -348,7 +347,7 @@ const column = createColumn({
     goTo,
     ask,
     ride,
-    canPrepare: () => bridge.online,
+    canPrepare: () => true,
     prepare: prepareOrder,
     trainOf: (id) => trains?.find(id),
     setLayer,
@@ -360,6 +359,7 @@ const column = createColumn({
     shown: layout.shown,
     back() {
       pinTo(null);
+      plateau?.clearHighlight();
       focusQuake = null;
       markers?.setPlaces([]);
       markers?.setArc([]);
@@ -381,7 +381,13 @@ function showWorld() {
 function showFound({ facts, map }) {
   if (!map || !markers) return;
   if (map.switch) return setLayer(map.switch.layer, map.switch.on);
+  if (map.mood) return atmosphere?.setMode(map.mood);
   if (map.street) return void walk({ lat: map.lat, lon: map.lon });
+  if (map.roam) {
+    layout.fold();
+    void globe.goTo(map).then(() => roam?.enter());
+    return;
+  }
   const label = column.labelFor(facts, 0);
   if (facts.kind === 'earthquakes' && map.focus) {
     const [first] = facts.earthquakes;
@@ -699,6 +705,8 @@ async function startGlobe() {
     { createActors },
     { createTrains },
     { createTraffic },
+    { createPlateau },
+    { createSplats },
     { createRoam },
     { createAtmosphere },
   ] = await Promise.all([
@@ -707,6 +715,8 @@ async function startGlobe() {
     import('./actors.js'),
     import('./trains.js'),
     import('./traffic.js'),
+    import('./plateau.js'),
+    import('./splats.js'),
     import('./roam.js'),
     import('./atmosphere.js'),
   ]);
@@ -728,6 +738,14 @@ async function startGlobe() {
   traffic = createTraffic({
     ...globe,
     onStatus: (state, count) => setStatus('traffic', state, count),
+  });
+  plateau = createPlateau({
+    ...globe,
+    onStatus: (state, count) => setStatus('plateau', state, count),
+  });
+  splats = createSplats({
+    ...globe,
+    onStatus: (state, count) => setStatus('splats', state, count),
   });
   roam = createRoam({
     ...globe,
@@ -785,7 +803,7 @@ async function startGlobe() {
     if (!down || Math.hypot(e.offsetX - down[0], e.offsetY - down[1]) > 6)
       return;
     const at = { x: e.offsetX, y: e.offsetY };
-    const hit = markers.pick(at);
+    const hit = markers.pick(at) ?? plateau?.pick(at);
     const quake = hit ? null : quakeNear(markers.under(at));
     if (quake) return visitQuake(quake);
     if (!hit || hit.kind === 'place' || hit.kind === 'me') return;
@@ -814,6 +832,8 @@ async function startGlobe() {
     actors,
     trains,
     traffic,
+    plateau,
+    splats,
     roam,
     atmosphere,
     markers,

@@ -91,6 +91,9 @@ const PHRASES = {
     buses: (f) =>
       `The links below open the exact times and live positions of ${f.buses.company}.`,
     layer: (f) => (f.shown ? 'It is on the globe now.' : 'It is hidden now.'),
+    mood: (f) => `Switched the sky and lighting to ${f.mood}.`,
+    roam: (f) =>
+      `Entering free-roam mode at ${f.name}. Use WASD to move, Q/E to climb or descend, Shift to boost, and drag to look around.`,
     place: (f) => `This is ${f.name ?? 'the place you asked for'}.`,
     street: (f) =>
       `Landing on the street at ${f.name}. Drag to look around, press the arrows to walk.`,
@@ -134,6 +137,9 @@ const PHRASES = {
     buses: (f) =>
       `准确的发车时间和实时位置，请看下面 ${f.buses.company} 的官方页面。`,
     layer: (f) => (f.shown ? '已经显示在地球上了。' : '已经隐藏了。'),
+    mood: (f) => `已切换光影与天气模式。`,
+    roam: (f) =>
+      `正在进入 ${f.name} 的自由穿行模式。WASD 移动，Q/E 升降，Shift 加速，拖曳环顾四周。`,
     place: (f) => `这里是${f.name ?? '你要找的地方'}。`,
     street: (f) => `正在落到 ${f.name} 的街上。拖动看四周，按方向键往前走。`,
     failed: '这个数据来源现在没有回应，请稍后再试。',
@@ -176,6 +182,9 @@ const PHRASES = {
     buses: (f) =>
       `正確な時刻と現在位置は、下の${f.buses.company}公式ページで確認できます。`,
     layer: (f) => (f.shown ? '地球に表示しました。' : '非表示にしました。'),
+    mood: () => '光と天気モードを切り替えました。',
+    roam: (f) =>
+      `${f.name} で自由飛行モードに入ります。WASD で移動、Q/E で上下、Shift で加速、ドラッグで見回せます。`,
     place: (f) => `${f.name ?? 'お探しの場所'}です。`,
     street: (f) =>
       `${f.name} の路上に降ります。ドラッグで見回し、矢印キーで歩けます。`,

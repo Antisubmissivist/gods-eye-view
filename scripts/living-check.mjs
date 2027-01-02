@@ -66,7 +66,7 @@ try {
     return Boolean(r && r.width > 40 && r.height > 10 && r.bottom <= innerHeight);
   });
 
-  // 3. Test free FPS roam: enter, drag left (heading must increase), hold KeyW.
+  // 3. Test free FPS roam: drag right (heading decreases), drag down (pitch increases), hold KeyW.
   await page.evaluate(() => window.__earth.atmosphere.setMode('sunset'));
   const before = await page.evaluate(async () => {
     await window.__earth.roam.enter();
@@ -74,11 +74,19 @@ try {
   });
   await page.mouse.move(720, 450);
   await page.mouse.down({ button: 'left' });
-  await page.mouse.move(620, 450, { steps: 6 });
+  await page.mouse.move(820, 450, { steps: 6 });
   await page.mouse.up({ button: 'left' });
-  await wait(150);
-  const afterDrag = await page.evaluate(() => window.__earth.roam.at);
-  const dragTurn = ((afterDrag.heading - before.heading + 540) % 360) - 180;
+  await wait(120);
+  const afterRight = await page.evaluate(() => window.__earth.roam.at);
+  const rightTurn = ((afterRight.heading - before.heading + 540) % 360) - 180;
+
+  await page.mouse.move(720, 400);
+  await page.mouse.down({ button: 'left' });
+  await page.mouse.move(720, 500, { steps: 6 });
+  await page.mouse.up({ button: 'left' });
+  await wait(120);
+  const afterDown = await page.evaluate(() => window.__earth.roam.at);
+  const downTilt = afterDown.pitch - afterRight.pitch;
 
   await page.keyboard.down('KeyW');
   await wait(900);
@@ -88,6 +96,14 @@ try {
     window.__earth.roam.leave();
     return spot;
   });
+
+  // 4. Test Japan PLATEAU semantic 3D buildings layer activation.
+  const plateauOn = await page.evaluate(async () => {
+    await window.__earth.plateau.set(true);
+    return window.__earth.plateau.isOn();
+  });
+  await wait(2000);
+  if (shotPath) await page.screenshot({ path: shotPath });
 
   const movedM =
     before && after
@@ -104,8 +120,10 @@ try {
       {
         counts,
         creditsOk,
+        plateauOn,
         before,
-        dragTurn: Number(dragTurn.toFixed(1)),
+        rightTurn: Number(rightTurn.toFixed(1)),
+        downTilt: Number(downTilt.toFixed(1)),
         after,
         movedM: Math.round(movedM),
         errors,
@@ -119,7 +137,9 @@ try {
     counts.trains.all > 0 &&
     counts.traffic > 0 &&
     creditsOk &&
-    dragTurn > 5 &&
+    plateauOn &&
+    rightTurn < -5 &&
+    downTilt > 5 &&
     movedM > 10 &&
     errors.length === 0;
   process.exitCode = ok ? 0 : 1;

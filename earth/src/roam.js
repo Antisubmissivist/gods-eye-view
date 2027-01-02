@@ -172,7 +172,7 @@ export function createRoam({ widget, rig, draw, onChange }) {
     drag.y = event.clientY;
     heading = (heading - dx * LOOK_SENS + Math.PI * 2) % (Math.PI * 2);
     pitch = clamp(
-      pitch - dy * LOOK_SENS,
+      pitch + dy * LOOK_SENS,
       toRadians(-82),
       toRadians(45),
     );
@@ -259,6 +259,7 @@ export function createRoam({ widget, rig, draw, onChange }) {
             lon: toDegrees(lon),
             agl: Math.round(Math.max(0, alt - floor)),
             heading: toDegrees(heading),
+            pitch: toDegrees(pitch),
           }
         : null;
     },

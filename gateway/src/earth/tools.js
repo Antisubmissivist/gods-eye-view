@@ -203,6 +203,8 @@ TOOLS.push(
           'ships',
           'trains',
           'traffic',
+          'plateau',
+          'splats',
           'transit',
           'bikes',
           'cameras',
@@ -218,6 +220,25 @@ TOOLS.push(
       on: { type: 'boolean' },
     },
     ['layer', 'on'],
+  ),
+  tool(
+    'set_mood',
+    'Change the globe lighting and weather ambience: clear daylight, live local sun and real-time weather, golden sunset, or cyberpunk rainy night.',
+    {
+      mood: choice(
+        ['day', 'live', 'sunset', 'rainy_night'],
+        'day: clear daylight. live: real local solar time and weather. sunset: golden sunset. rainy_night: dark city lights with rain.',
+      ),
+    },
+    ['mood'],
+  ),
+  tool(
+    'start_roam',
+    'Enter low-altitude first-person free roam mode (WASD flight / street cruising) at a place, or right where the visitor is looking.',
+    {
+      place: PLACE,
+    },
+    ['place'],
   ),
 );
 
@@ -931,12 +952,48 @@ async function findAirfares(args, context) {
   };
 }
 
+async function setMood(args) {
+  const mood = ['day', 'live', 'sunset', 'rainy_night'].includes(args.mood)
+    ? args.mood
+    : 'day';
+  return {
+    facts: { kind: 'mood', mood },
+    source: null,
+    at: Date.now(),
+    map: { mood },
+  };
+}
+
+async function startRoam(args, context) {
+  const area = await resolveArea(args, context, AS_NAMED);
+  if (!area) throw new NotFound('Say where to roam.');
+  return {
+    facts: {
+      kind: 'roam',
+      name: area.name ?? args.place,
+      note: 'The page is entering free-roam mode there. Tell the visitor they can move with WASD, climb with Q/E, hold Shift to boost, drag to look around, and press Esc to exit.',
+    },
+    source: null,
+    at: Date.now(),
+    map: {
+      layer: null,
+      lat: area.lat,
+      lon: area.lon,
+      radiusKm: 0.25,
+      focus: null,
+      roam: true,
+    },
+  };
+}
+
 const RUN = {
   find_places: findPlaces,
   find_airfares: findAirfares,
   plan_route: planRoute,
   town_buses: findTownBuses,
   switch_layer: switchLayer,
+  set_mood: setMood,
+  start_roam: startRoam,
   find_flights: findFlights,
   find_earthquakes: findEarthquakes,
   find_fires: findFires,

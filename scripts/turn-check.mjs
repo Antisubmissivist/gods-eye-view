@@ -92,8 +92,8 @@ try {
   await drag('right', 260, 3);
   const b = await state();
   check(
-    'a drag to the side turns the map',
-    Math.abs(turned(a, b) - 89) < 6,
+    'a right drag turns the camera left',
+    Math.abs(turned(a, b) + 89) < 6,
     `${turned(a, b).toFixed(1)} degrees`,
   );
   check(
@@ -107,14 +107,14 @@ try {
     `range x${(b.range / a.range).toFixed(3)}, pitch ${a.pitch.toFixed(1)} to ${b.pitch.toFixed(1)}`,
   );
   check('the compass appears', b.north, String(b.north));
-  await drag('right', 4, -60);
+  await drag('right', 4, 60);
   const c = await state();
   check(
-    'a drag upwards only tilts',
+    'a drag downwards tilts the camera up',
     c.pitch > b.pitch + 8 && Math.abs(turned(b, c)) < 1,
     `pitch ${b.pitch.toFixed(1)} to ${c.pitch.toFixed(1)}, turned ${turned(b, c).toFixed(1)}`,
   );
-  await drag('right', 0, -380);
+  await drag('right', 0, 380);
   const d = await state();
   check(
     'it never tilts below the horizon',
