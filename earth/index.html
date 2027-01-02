@@ -53,8 +53,10 @@
     <main>
       <section class="column">
         <header>
-          <a class="name" href="/gods-eye/">God's Eye</a>
-          <span class="subtitle" data-text="title"></span>
+          <button type="button" class="brand" id="layout">
+            <span class="name">God's Eye</span>
+            <span class="subtitle" data-text="title"></span>
+          </button>
           <nav class="languages" aria-label="Language">
             <button type="button" data-lang="en" lang="en">EN</button>
             <button type="button" data-lang="zh" lang="zh">中文</button>
@@ -111,8 +113,17 @@
         <footer>
           <a
             href="https://github.com/Antisubmissivist/gods-eye-view"
+            target="_blank"
+            rel="noopener"
             data-text="engine"
           ></a>
+          <button type="button" data-legal="terms" data-text="terms"></button>
+          <button type="button" data-legal="privacy" data-text="privacy"></button>
+          <button
+            type="button"
+            data-legal="copyright"
+            data-text="copyright"
+          ></button>
         </footer>
       </section>
       <section class="map" id="map" data-label="map">
@@ -122,33 +133,6 @@
         <div class="street" id="street"></div>
         <p class="where" id="where" hidden></p>
         <div class="corner">
-          <button type="button" class="gta-btn" id="gta" data-label="gtaButton">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path
-                d="M4 20V8l5-3 5 3v12M14 20v-9l6-3v12M2 20h20M8 11v2M8 15v2M17 13v2"
-              />
-            </svg>
-            <span data-text="gtaButton"></span>
-          </button>
-          <button type="button" class="mood" id="mood" data-label="moodButton">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <circle cx="12" cy="12" r="4" />
-              <path
-                d="M12 3v2.2M12 18.8V21M3 12h2.2M18.8 12H21M5.6 5.6l1.6 1.6M16.8 16.8l1.6 1.6M18.4 5.6l-1.6 1.6M7.2 16.8l-1.6 1.6"
-              />
-            </svg>
-            <span id="mood-label"></span>
-          </button>
-          <button type="button" id="layout">
-            <svg class="to-bare" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5" />
-            </svg>
-            <svg class="to-full" viewBox="0 0 24 24" aria-hidden="true">
-              <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
-              <path d="M9.5 4.5v15M5.9 8.5h1.2M5.9 11.5h1.2" />
-            </svg>
-            <span></span>
-          </button>
           <button type="button" class="layers" id="layers">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path

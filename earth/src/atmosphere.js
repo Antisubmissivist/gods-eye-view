@@ -45,7 +45,8 @@ export const MOODS = ['day', 'live', 'sunset', 'rainy_night'];
 
 export function createAtmosphere({ globe, traffic, gta, canvas, onChange }) {
   const ctx = canvas.getContext('2d');
-  let mode = 'day';
+  // Default to real local solar lighting and real-time Open-Meteo weather.
+  let mode = 'live';
   let local = null;
   let lastGrid = null;
   let busy = false;
@@ -194,6 +195,8 @@ export function createAtmosphere({ globe, traffic, gta, canvas, onChange }) {
   }
 
   globe.scene.camera.moveEnd.addEventListener(() => void pollWeather());
+  // Apply initial live sky right away so each place reflects real local weather.
+  void pollWeather();
 
   return {
     get mode() {

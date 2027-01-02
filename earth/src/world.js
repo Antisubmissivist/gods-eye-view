@@ -117,16 +117,27 @@ function createGroundShader() {
           vec4 where = texelFetch(u_events, ivec2(i, 0), 0);
           vec4 what = texelFetch(u_events, ivec2(i, 1), 0);
           float metres = length(n - where.xyz) * 6371000.0;
-          float reach = max(what.x, u_view * (0.012 + 0.03 * where.w));
-          float far = what.y > 0.0 ? max(what.x * 3.0, u_view * 0.3) : reach;
-          if (metres > far * 1.8) continue;
+          // Crisp, high-resolution pulse rings instead of thick flat discs.
+          float reach = max(what.x * 0.65, u_view * (0.007 + 0.015 * where.w));
+          float far = what.y > 0.0 ? max(what.x * 2.4, u_view * 0.22) : reach * 1.4;
+          if (metres > far * 1.6) continue;
+          float ratio = metres / reach;
+          float aa = max(fwidth(ratio) * 1.35, 0.012);
+          float ring = smoothstep(aa * 2.0, 0.0, abs(ratio - 1.0));
+          float innerHalo = exp(-ratio * ratio * 3.8) * 0.28;
+          float core = smoothstep(0.14 + aa, 0.03, ratio);
           vec2 w = wave(metres, far, 0.0);
-          float crest = pow(max(0.0, w.x), 4.0) * step(0.001, what.y);
-          float ring = smoothstep(0.10, 0.0, abs(metres / reach - 1.0) - 0.02);
-          float heart = smoothstep(0.16, 0.06, metres / reach);
-          vec3 tint = what.z > 0.5 ? vec3(0.45, 0.85, 1.0) : vec3(1.0, 0.68, 0.24);
-          float glow = clamp(crest * w.y * (0.9 - 0.25 * what.z) + (ring * 0.8 + heart + 0.13 * step(metres, reach)) * (1.0 - what.z), 0.0, 1.0);
-          material.diffuse = mix(material.diffuse, tint, glow * (0.45 + 0.55 * where.w));
+          float crest = pow(max(0.0, w.x), 6.0) * step(0.001, what.y);
+          vec3 tint = what.z > 0.5 ? vec3(0.42, 0.86, 1.0) : vec3(1.0, 0.74, 0.34);
+          vec3 hotCore = what.z > 0.5 ? vec3(0.85, 0.97, 1.0) : vec3(1.0, 0.94, 0.78);
+          float glow = clamp(
+            crest * w.y * (0.85 - 0.2 * what.z) +
+            (ring * 0.82 + innerHalo + core * 0.95) * (1.0 - what.z),
+            0.0,
+            1.0
+          );
+          vec3 markColor = mix(tint, hotCore, core);
+          material.diffuse = mix(material.diffuse, markColor, glow * (0.55 + 0.45 * where.w));
         }
       }`,
   });

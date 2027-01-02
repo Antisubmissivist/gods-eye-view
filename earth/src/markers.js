@@ -1,7 +1,7 @@
 /** Flat marks on the map: fires, found places, the visitor, and a route. */
 import * as Cesium from 'cesium';
 
-const SIZE = 64;
+const SIZE = 128;
 const { Cartesian3 } = Cesium;
 const color = (css, alpha = 1) =>
   Cesium.Color.fromCssColorString(css).withAlpha(alpha);
@@ -26,26 +26,28 @@ const disc = (pen, radius, fill, line, width) => {
   pen.strokeStyle = line;
   pen.stroke();
 };
+/** High-DPI crisp thermal spark instead of a blurry orange blotch. */
 const EMBER = sprite((pen) => {
-  const glow = pen.createRadialGradient(0, 0, 2, 0, 0, 30);
-  glow.addColorStop(0, 'rgba(255, 255, 255, 1)');
-  glow.addColorStop(0.3, 'rgba(255, 255, 255, 0.75)');
-  glow.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  const glow = pen.createRadialGradient(0, 0, 2, 0, 0, 56);
+  glow.addColorStop(0, 'rgba(255, 248, 224, 1)');
+  glow.addColorStop(0.16, 'rgba(255, 168, 92, 0.92)');
+  glow.addColorStop(0.42, 'rgba(255, 92, 48, 0.32)');
+  glow.addColorStop(1, 'rgba(255, 70, 30, 0)');
   pen.fillStyle = glow;
-  pen.fillRect(-32, -32, 64, 64);
+  pen.fillRect(-64, -64, 128, 128);
 });
 const ME = sprite((pen) => {
-  disc(pen, 28, 'rgba(77, 163, 255, 0.25)');
-  disc(pen, 14, '#4da3ff', '#fff', 5);
+  disc(pen, 54, 'rgba(77, 163, 255, 0.22)');
+  disc(pen, 26, '#4da3ff', '#fff', 9);
 });
 const numbered = (number) =>
   sprite((pen) => {
-    disc(pen, 25, '#ffb347', '#05070a', 4);
+    disc(pen, 48, '#ffb347', '#05070a', 7);
     pen.fillStyle = '#05070a';
-    pen.font = '700 30px Archivo, sans-serif';
+    pen.font = '700 56px Archivo, sans-serif';
     pen.textAlign = 'center';
     pen.textBaseline = 'middle';
-    pen.fillText(String(number), 0, 2);
+    pen.fillText(String(number), 0, 3);
   });
 
 /** Price pill pin for hotels with live rates (e.g. "1 · ¥12,800"). */
@@ -121,9 +123,9 @@ export function createMarkers({ scene, draw, rig }) {
           position: Cartesian3.fromDegrees(lon, lat, 2000),
           image: EMBER,
           imageId: 'ember',
-          scale: (0.05 + heat ** 2 * 0.26) * size,
-          color: FIRE.withAlpha(0.25 + heat * 0.7),
-          scaleByDistance: new Cesium.NearFarScalar(8e5, 2.6, 1.1e7, 1),
+          scale: (0.045 + heat ** 2 * 0.13) * size,
+          color: FIRE.withAlpha(0.38 + heat * 0.6),
+          scaleByDistance: new Cesium.NearFarScalar(8e5, 1.9, 1.1e7, 0.78),
           id: { kind: 'fire', lat, lon, count, megawatts },
         });
       }
@@ -149,7 +151,7 @@ export function createMarkers({ scene, draw, rig }) {
           imageId: hasBadge
             ? `place-${index + 1}-${item.badge}`
             : `place-${index + 1}`,
-          scale: hasBadge ? 0.54 : 0.52,
+          scale: hasBadge ? 0.54 : 0.26,
           id: { kind: 'place', index },
         });
       });
@@ -195,7 +197,7 @@ export function createMarkers({ scene, draw, rig }) {
           position: Cartesian3.fromDegrees(point.lon, point.lat, 30),
           image: ME,
           imageId: 'me',
-          scale: 0.55,
+          scale: 0.28,
           id: { kind: 'me' },
         });
       draw();

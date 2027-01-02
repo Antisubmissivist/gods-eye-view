@@ -739,11 +739,27 @@ export function createColumn({ root, lang, act }) {
     found.note.textContent = state.on ? statusText(state) : '';
   }
 
+  function showLegal(kind) {
+    const doc = t.legal?.[kind];
+    if (!doc) return;
+    show(
+      'legal',
+      backButton(),
+      el('p', { class: 'answer' }, doc.title),
+      el(
+        'div',
+        { class: 'legal-body' },
+        ...doc.paragraphs.map((text) => el('p', {}, text)),
+      ),
+    );
+  }
+
   renderHome();
   return {
     startAnswer,
     showPicked,
     showLayers,
+    showLegal,
     updateLayer,
     labelFor,
     setWorld(next) {

@@ -15,6 +15,7 @@ const { clamp } = Cesium.Math;
 const STEP = 0.01;
 const MAX_BLOCKS = 12;
 const SHOW_BELOW = 18_000;
+const AUTO_BLEND_BELOW = 2_600;
 
 /** Procedural glass-facade & lit-window shader material for crisp buildings. */
 function buildingMaterial(baseRgb, windowRgb, kindVal) {
@@ -143,42 +144,45 @@ export function createGtaWorld({ widget, world, rig, draw, onStatus }) {
 
   const blocks = new Map();
   const inflight = new Set();
-  let enabled = false;
+  let fullGta = false;
+  let hybridActive = false;
   let grade = 0;
 
-  function buildBlockPrimitives(data) {
+  function buildBlockPrimitives(data, { buildings = true } = {}) {
     const group = new Cesium.PrimitiveCollection();
     const byKind = [[], [], []];
 
-    for (const b of data.buildings ?? []) {
-      if (!b?.p || b.p.length < 3) continue;
-      const positions = ringPositions(b.p);
-      byKind[b.k ?? 0].push(
-        new GeometryInstance({
-          geometry: new PolygonGeometry({
-            polygonHierarchy: new PolygonHierarchy(positions),
-            height: 0,
-            extrudedHeight: b.h,
-            perPositionHeight: false,
+    if (buildings) {
+      for (const b of data.buildings ?? []) {
+        if (!b?.p || b.p.length < 3) continue;
+        const positions = ringPositions(b.p);
+        byKind[b.k ?? 0].push(
+          new GeometryInstance({
+            geometry: new PolygonGeometry({
+              polygonHierarchy: new PolygonHierarchy(positions),
+              height: 0,
+              extrudedHeight: b.h,
+              perPositionHeight: false,
+            }),
           }),
-        }),
-      );
-    }
+        );
+      }
 
-    byKind.forEach((instances, kindIdx) => {
-      if (!instances.length) return;
-      group.add(
-        new Cesium.Primitive({
-          geometryInstances: instances,
-          appearance: new Cesium.MaterialAppearance({
-            material: mats[kindIdx],
-            faceForward: true,
-            closed: true,
+      byKind.forEach((instances, kindIdx) => {
+        if (!instances.length) return;
+        group.add(
+          new Cesium.Primitive({
+            geometryInstances: instances,
+            appearance: new Cesium.MaterialAppearance({
+              material: mats[kindIdx],
+              faceForward: true,
+              closed: true,
+            }),
+            asynchronous: true,
           }),
-          asynchronous: true,
-        }),
-      );
-    });
+        );
+      });
+    }
 
     // Flat asphalt roads
     const roadInstances = [];
@@ -290,11 +294,17 @@ export function createGtaWorld({ widget, world, rig, draw, onStatus }) {
         imageId: 'gta-lamp',
         position: Cartesian3.fromDegrees(lon, lat, 6.2),
         scale: 0.45,
-        show: enabled && grade > 0.6,
+        show: (fullGta || hybridActive) && grade > 0.55,
       }),
     );
 
-    return { group, lampBillboards, buildings: data.buildings?.length ?? 0 };
+    return {
+      group,
+      lampBillboards,
+      buildings: data.buildings?.length ?? 0,
+      hasBuildings: buildings,
+      data,
+    };
   }
 
   function evictFar(centerLat, centerLon) {
@@ -314,7 +324,20 @@ export function createGtaWorld({ widget, world, rig, draw, onStatus }) {
 
   async function ensureBlock(lat, lon) {
     const key = `${lat.toFixed(2)},${lon.toFixed(2)}`;
-    if (blocks.has(key) || inflight.has(key)) return;
+    const existing = blocks.get(key);
+    if (existing) {
+      // Upgrade a hybrid road/lamp block to full procedural buildings when fullGta turns on.
+      if (fullGta && !existing.hasBuildings) {
+        root.remove(existing.group);
+        for (const b of existing.lampBillboards) lamps.remove(b);
+        const rebuilt = buildBlockPrimitives(existing.data, { buildings: true });
+        root.add(rebuilt.group);
+        blocks.set(key, { lat, lon, ...rebuilt });
+        draw();
+      }
+      return;
+    }
+    if (inflight.has(key)) return;
     inflight.add(key);
     try {
       let data = await readBlock(key);
@@ -327,44 +350,52 @@ export function createGtaWorld({ widget, world, rig, draw, onStatus }) {
         data = await res.json();
         void saveBlock(key, data);
       }
-      if (!enabled || blocks.has(key)) return;
-      const built = buildBlockPrimitives(data);
+      if ((!fullGta && !hybridActive) || blocks.has(key)) return;
+      const built = buildBlockPrimitives(data, { buildings: fullGta });
       root.add(built.group);
       blocks.set(key, { lat, lon, ...built });
-      const totalB = [...blocks.values()].reduce((s, b) => s + b.buildings, 0);
-      onStatus?.('on', totalB);
+      if (fullGta) {
+        const totalB = [...blocks.values()].reduce((s, b) => s + b.buildings, 0);
+        onStatus?.('on', totalB);
+      }
       draw();
     } catch (error) {
       console.warn('[gta]', key, error?.message || error);
-      if (!blocks.size) onStatus?.('failed');
+      if (fullGta && !blocks.size) onStatus?.('failed');
     } finally {
       inflight.delete(key);
     }
   }
 
   async function syncAround() {
-    if (!enabled || document.hidden) return;
+    if (document.hidden) return;
     const height = camera.positionCartographic.height;
-    if (height > SHOW_BELOW) {
+    // Automatically blend road lighting & cached vector context at low altitude.
+    hybridActive = !fullGta && height < AUTO_BLEND_BELOW;
+    const active = fullGta || hybridActive;
+    root.show = fullGta;
+    lamps.show = active && grade > 0.55;
+    if (!active) return;
+    if (fullGta && height > SHOW_BELOW) {
       if (!blocks.size) onStatus?.('closer');
       return;
     }
     const center = rig.aimed() ?? rig.looking();
-    const lat0 = Math.round(((center.lat * 180) / Math.PI) / STEP) * STEP;
-    const lon0 = Math.round(((center.lon * 180) / Math.PI) / STEP) * STEP;
-    if (!blocks.size) onStatus?.('loading');
-    // Load center block first, then immediate 4 neighbors for seamless skyline.
-    const offsets = [
-      [0, 0],
-      [STEP, 0],
-      [-STEP, 0],
-      [0, STEP],
-      [0, -STEP],
-    ];
+    const lat0 = Math.round((center.lat * 180) / Math.PI / STEP) * STEP;
+    const lon0 = Math.round((center.lon * 180) / Math.PI / STEP) * STEP;
+    if (fullGta && !blocks.size) onStatus?.('loading');
     await ensureBlock(lat0, lon0);
-    await Promise.all(
-      offsets.slice(1).map(([dLat, dLon]) => ensureBlock(lat0 + dLat, lon0 + dLon)),
-    );
+    if (fullGta) {
+      const offsets = [
+        [STEP, 0],
+        [-STEP, 0],
+        [0, STEP],
+        [0, -STEP],
+      ];
+      await Promise.all(
+        offsets.map(([dLat, dLon]) => ensureBlock(lat0 + dLat, lon0 + dLon)),
+      );
+    }
     evictFar(lat0, lon0);
   }
 
@@ -382,18 +413,17 @@ export function createGtaWorld({ widget, world, rig, draw, onStatus }) {
   camera.moveEnd.addEventListener(() => void syncAround());
 
   return {
-    isOn: () => enabled,
+    isOn: () => fullGta,
     async set(on) {
-      enabled = Boolean(on);
-      root.show = enabled;
-      lamps.show = enabled;
-      applyBaseGlobe(enabled);
-      if (!enabled) {
+      fullGta = Boolean(on);
+      root.show = fullGta;
+      lamps.show = (fullGta || hybridActive) && grade > 0.55;
+      applyBaseGlobe(fullGta);
+      if (!fullGta) {
         onStatus?.('off');
         draw();
         return;
       }
-      // If high in orbit, fly smoothly into low city view so GTA blocks build right away.
       if (camera.positionCartographic.height > SHOW_BELOW) {
         const now = rig.looking();
         await rig.flyTo(
@@ -404,7 +434,7 @@ export function createGtaWorld({ widget, world, rig, draw, onStatus }) {
             heading: (now.heading * 180) / Math.PI,
             pitch: -32,
           },
-          { seconds: 1.6 },
+          { seconds: 1.5 },
         );
       }
       await syncAround();
@@ -413,15 +443,17 @@ export function createGtaWorld({ widget, world, rig, draw, onStatus }) {
     setMood(nextGrade) {
       grade = clamp(Number(nextGrade) || 0, 0, 2);
       for (const m of mats) m.uniforms.u_grade = grade;
-      if (enabled) applyBaseGlobe(true);
-      const showLamps = enabled && grade > 0.6;
+      if (fullGta) applyBaseGlobe(true);
+      const showLamps = (fullGta || hybridActive) && grade > 0.55;
+      lamps.show = showLamps;
       for (const entry of blocks.values())
         for (const b of entry.lampBillboards) b.show = showLamps;
       draw();
     },
     stats() {
       return {
-        on: enabled,
+        on: fullGta,
+        hybrid: hybridActive,
         blocks: blocks.size,
         buildings: [...blocks.values()].reduce((s, b) => s + b.buildings, 0),
       };

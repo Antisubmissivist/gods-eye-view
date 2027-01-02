@@ -1,10 +1,9 @@
 /**
  * Low-altitude first-person free roam (GTA-style drone / street cruiser).
  *
- * Bridges the gap between orbital inspection and static Street View panoramas:
- * WASD/arrows glide smoothly along your heading, Q/E (or Space/C) climb and
- * descend, Shift boosts 3x, and dragging the mouse looks freely 360 degrees.
- * Ground height is sampled sparsely so GPU frame time stays flat.
+ * Uses its own continuous animation loop with smooth velocity damping so
+ * holding WASD glides uninterrupted at 60 fps (never stalling in Cesium's
+ * requestRenderMode). Ground height is sampled sparsely to avoid GPU stalls.
  */
 import * as Cesium from 'cesium';
 
@@ -15,7 +14,7 @@ const ROAM_FOV = toRadians(72);
 const MIN_CLEARANCE = 4.5;
 const MAX_ALTITUDE = 8_000;
 const LOOK_SENS = 0.0042;
-const FLOOR_INTERVAL_MS = 180;
+const FLOOR_INTERVAL_MS = 1200;
 
 /** Adaptive cruise speed (m/s) from height above ground (m). */
 export function roamSpeed(agl, boost = false) {
@@ -30,19 +29,41 @@ const isTyping = () => {
   return tag === 'INPUT' || tag === 'TEXTAREA' || el.isContentEditable;
 };
 
+const MOVE_CODES = new Set([
+  'KeyW',
+  'KeyA',
+  'KeyS',
+  'KeyD',
+  'KeyQ',
+  'KeyE',
+  'KeyC',
+  'Space',
+  'ShiftLeft',
+  'ShiftRight',
+  'ArrowUp',
+  'ArrowDown',
+  'ArrowLeft',
+  'ArrowRight',
+]);
+
 export function createRoam({ widget, rig, draw, onChange }) {
-  const { scene, camera, canvas } = widget;
+  const { camera, canvas } = widget;
   let active = false;
   let lat = 0;
   let lon = 0;
   let alt = 40;
   let floor = 0;
+  let targetFloor = 0;
   let heading = 0;
   let pitch = toRadians(-12);
+  let vx = 0; // east m/s
+  let vy = 0; // north m/s
+  let vz = 0; // up m/s
   let lastFrame = 0;
   let lastFloorAt = 0;
   let lastFloorSpot = { lat: 9, lon: 9 };
   let drag = null;
+  let raf = 0;
   const keys = new Set();
 
   function applyPose() {
@@ -74,17 +95,21 @@ export function createRoam({ widget, rig, draw, onChange }) {
     const now = performance.now();
     const moved =
       Math.hypot(lat - lastFloorSpot.lat, lon - lastFloorSpot.lon) * EARTH_R;
-    if (!force && (now - lastFloorAt < FLOOR_INTERVAL_MS || moved < 5)) return;
+    if (!force && (now - lastFloorAt < FLOOR_INTERVAL_MS || moved < 45)) return;
     lastFloorAt = now;
     lastFloorSpot = { lat, lon };
     const h = rig.groundAt(lat, lon);
-    if (h !== undefined) floor = h;
+    if (h !== undefined) {
+      targetFloor = h;
+      if (force) floor = h;
+    }
   }
 
-  function step() {
+  function tick() {
+    raf = 0;
     if (!active) return;
     const now = performance.now();
-    const dt = Math.min(0.05, (now - lastFrame) / 1000);
+    const dt = Math.min(0.05, Math.max(0.001, (now - lastFrame) / 1000));
     lastFrame = now;
 
     let fwd = 0;
@@ -97,64 +122,70 @@ export function createRoam({ widget, rig, draw, onChange }) {
     if (keys.has('KeyE') || keys.has('Space')) up += 1;
     if (keys.has('KeyQ') || keys.has('KeyC')) up -= 1;
 
-    if (!fwd && !right && !up && !drag) return;
-
     const agl = Math.max(MIN_CLEARANCE, alt - floor);
     const boost = keys.has('ShiftLeft') || keys.has('ShiftRight');
     const speed = roamSpeed(agl, boost);
 
+    let wantX = 0;
+    let wantY = 0;
+    let wantZ = 0;
     if (fwd || right) {
       const len = Math.hypot(fwd, right);
       const nf = fwd / len;
       const nr = right / len;
       const sinH = Math.sin(heading);
       const cosH = Math.cos(heading);
-      const northM = (nf * cosH - nr * sinH) * speed * dt;
-      const eastM = (nf * sinH + nr * cosH) * speed * dt;
-      lat = clamp(lat + northM / EARTH_R, -1.48, 1.48);
-      lon += eastM / (EARTH_R * Math.max(0.1, Math.cos(lat)));
-      sampleFloor(false);
+      wantY = (nf * cosH - nr * sinH) * speed;
+      wantX = (nf * sinH + nr * cosH) * speed;
     }
     if (up) {
-      const climb = Math.max(8, agl * 0.8) * (boost ? 2.5 : 1);
-      alt += up * climb * dt;
+      wantZ = up * Math.max(10, agl * 0.85) * (boost ? 2.5 : 1);
     }
+
+    // Smooth acceleration & glide braking so movement feels continuous.
+    const damp = 1 - Math.exp(-dt * (fwd || right || up ? 10 : 8));
+    vx += (wantX - vx) * damp;
+    vy += (wantY - vy) * damp;
+    vz += (wantZ - vz) * damp;
+
+    const moving = Math.hypot(vx, vy, vz) > 0.15;
+    if (moving) {
+      lat = clamp(lat + (vy * dt) / EARTH_R, -1.48, 1.48);
+      lon += (vx * dt) / (EARTH_R * Math.max(0.1, Math.cos(lat)));
+      alt += vz * dt;
+      sampleFloor(false);
+    }
+    floor += (targetFloor - floor) * (1 - Math.exp(-dt * 4));
     alt = clamp(alt, floor + MIN_CLEARANCE, floor + MAX_ALTITUDE);
-    applyPose();
-    draw();
+
+    if (moving || drag) {
+      applyPose();
+      draw();
+    }
+    // Keep the rAF loop alive continuously while roaming so held keys never stall.
+    if (active) raf = requestAnimationFrame(tick);
+  }
+
+  function startLoop() {
+    if (!raf && active) {
+      lastFrame = performance.now();
+      raf = requestAnimationFrame(tick);
+    }
   }
 
   const onKeyDown = (event) => {
     if (!active || isTyping()) return;
     if (event.ctrlKey || event.metaKey || event.altKey) return;
-    if (
-      [
-        'KeyW',
-        'KeyA',
-        'KeyS',
-        'KeyD',
-        'KeyQ',
-        'KeyE',
-        'KeyC',
-        'Space',
-        'ShiftLeft',
-        'ShiftRight',
-        'ArrowUp',
-        'ArrowDown',
-        'ArrowLeft',
-        'ArrowRight',
-      ].includes(event.code)
-    ) {
-      event.preventDefault();
-      keys.add(event.code);
-      lastFrame = performance.now();
-      draw();
-    }
+    if (!MOVE_CODES.has(event.code)) return;
+    event.preventDefault();
+    keys.add(event.code);
+    startLoop();
   };
   const onKeyUp = (event) => keys.delete(event.code);
   const onBlur = () => {
     keys.clear();
     drag = null;
+    vx = vy = vz = 0;
   };
 
   const onDown = (event) => {
@@ -171,11 +202,7 @@ export function createRoam({ widget, rig, draw, onChange }) {
     drag.x = event.clientX;
     drag.y = event.clientY;
     heading = (heading - dx * LOOK_SENS + Math.PI * 2) % (Math.PI * 2);
-    pitch = clamp(
-      pitch + dy * LOOK_SENS,
-      toRadians(-82),
-      toRadians(45),
-    );
+    pitch = clamp(pitch + dy * LOOK_SENS, toRadians(-82), toRadians(45));
     applyPose();
     draw();
   };
@@ -204,12 +231,9 @@ export function createRoam({ widget, rig, draw, onChange }) {
     passive: false,
   });
 
-  const stop = rig.before(step);
-
   async function enter() {
     if (active) return true;
     const current = rig.looking();
-    // If high in the sky, dive smoothly down to street-cruise height first.
     if (current.range > 1800) {
       const target = rig.aimed() ?? current;
       const arrived = await rig.flyTo({
@@ -224,25 +248,30 @@ export function createRoam({ widget, rig, draw, onChange }) {
     const pos = Cartographic.fromCartesian(camera.positionWC);
     lat = pos.latitude;
     lon = pos.longitude;
-    floor = rig.groundAt(lat, lon) ?? 0;
+    sampleFloor(true);
     alt = clamp(pos.height, floor + 18, floor + MAX_ALTITUDE);
     heading = camera.heading;
     pitch = clamp(camera.pitch, toRadians(-45), toRadians(15));
+    vx = vy = vz = 0;
     active = true;
-    lastFrame = performance.now();
-    lastFloorAt = 0;
     rig.setRoaming(true);
     applyPose();
     onChange?.({ roaming: true });
     draw();
+    startLoop();
     return true;
   }
 
   function leave() {
     if (!active) return;
     active = false;
+    if (raf) {
+      cancelAnimationFrame(raf);
+      raf = 0;
+    }
     keys.clear();
     drag = null;
+    vx = vy = vz = 0;
     rig.setRoaming(false);
     onChange?.({ roaming: false });
     draw();
@@ -270,7 +299,6 @@ export function createRoam({ widget, rig, draw, onChange }) {
     },
     destroy() {
       leave();
-      stop();
       removeEventListener('keydown', onKeyDown, true);
       removeEventListener('keyup', onKeyUp);
       removeEventListener('blur', onBlur);

@@ -1,12 +1,92 @@
 /**
- * Two ways to see the page. "Bare" is only the globe and one long question
- * box; answers open above the box. "Full" has the words in a column beside the
- * globe. Both are the same elements, so switching loses nothing.
+ * Two ways to see the page, connected with Spring Physics & FLIP Magic Move.
+ *
+ * "Bare" is only the globe and one floating question box; clicking the top-left
+ * God's Eye brand toggles the full sidebar panel with Framer-Motion-style
+ * spring physics (stiffness 320, damping 26) and FLIP layoutId morphing on the
+ * header and question bar.
  */
 const STORAGE_KEY = 'gev-layout';
-/** Below the panel: the question box, its margins and the credits. */
 const BOX = 108;
 const TOP = 64;
+
+/** True spring physics curve (stiffness ~320, damping ~26, subtle overshoot). */
+const SPRING_EASE =
+  'linear(0, 0.012, 0.046 2%, 0.17 5%, 0.48 11%, 0.77 18%, 0.94 25%, 1.022 33%, 1.04 40%, 1.028 49%, 1.008 61%, 0.998 74%, 1.001 87%, 1)';
+
+const prefersReduced = () =>
+  typeof matchMedia === 'function' &&
+  matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** Hardware-accelerated FLIP layoutId morph between two DOM states. */
+function flipMorph(elements, mutate) {
+  if (prefersReduced()) {
+    mutate();
+    return;
+  }
+  const before = new Map();
+  for (const el of elements) {
+    if (!el) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) before.set(el, r);
+  }
+  mutate();
+  for (const [el, first] of before) {
+    const last = el.getBoundingClientRect();
+    if (!last.width || !last.height) continue;
+    const dx = first.left - last.left;
+    const dy = first.top - last.top;
+    const sx = first.width / last.width;
+    const sy = first.height / last.height;
+    if (
+      Math.abs(dx) < 0.5 &&
+      Math.abs(dy) < 0.5 &&
+      Math.abs(sx - 1) < 0.01 &&
+      Math.abs(sy - 1) < 0.01
+    )
+      continue;
+    el.animate(
+      [
+        {
+          transformOrigin: 'top left',
+          transform: `translate3d(${dx}px, ${dy}px, 0) scale(${sx}, ${sy})`,
+        },
+        {
+          transformOrigin: 'top left',
+          transform: 'translate3d(0, 0, 0) scale(1, 1)',
+        },
+      ],
+      { duration: 540, easing: SPRING_EASE },
+    );
+  }
+}
+
+/** Staggered spring entrance for sidebar content rows when expanding. */
+function springReveal(container) {
+  if (!container || prefersReduced()) return;
+  container.animate(
+    [
+      { opacity: 0, transform: 'translate3d(-22px, 0, 0) scale(0.98)', filter: 'blur(6px)' },
+      { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)', filter: 'blur(0)' },
+    ],
+    { duration: 480, easing: SPRING_EASE },
+  );
+  const children = [...container.querySelectorAll(':scope > *')].slice(0, 8);
+  children.forEach((node, i) => {
+    node.animate(
+      [
+        { opacity: 0, transform: 'translate3d(0, 14px, 0)' },
+        { opacity: 1, transform: 'translate3d(0, 0, 0)' },
+      ],
+      {
+        duration: 440,
+        delay: 40 + i * 32,
+        easing: SPRING_EASE,
+        fill: 'backwards',
+      },
+    );
+  });
+}
 
 /**
  * What of the globe stays uncovered: `up` is how far its middle lies above the
@@ -36,21 +116,44 @@ export function createLayout({ t, reshape, onFree }) {
     $('panel').toggleAttribute('data-open', open());
     $('unfold').hidden = !(bare() && content !== 'home' && folded);
     const label = bare() ? t.toFull : t.toBare;
-    $('layout').querySelector('span').textContent = label;
     $('layout').setAttribute('aria-label', label);
+    $('layout').setAttribute('title', label);
+    $('layout').setAttribute('aria-expanded', String(!bare()));
     onFree(freeView(innerHeight, { bare: bare(), open: open() }));
   }
   function fold(next = true) {
+    const panel = $('panel');
+    if (next && open() && !prefersReduced() && panel) {
+      const anim = panel.animate(
+        [
+          { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' },
+          { opacity: 0, transform: 'translate3d(0, 14px, 0) scale(0.97)' },
+        ],
+        { duration: 220, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' },
+      );
+      anim.onfinish = () => {
+        folded = true;
+        draw();
+      };
+      return;
+    }
     folded = next;
     draw();
   }
 
   $('layout').onclick = () => {
     const next = bare() ? 'full' : 'bare';
-    reshape(() => {
-      root.dataset.layout = next;
-      draw();
+    const morphTargets = [
+      document.querySelector('header'),
+      $('ask'),
+    ];
+    flipMorph(morphTargets, () => {
+      reshape(() => {
+        root.dataset.layout = next;
+        draw();
+      });
     });
+    if (next === 'full') springReveal($('talk'));
     try {
       localStorage.setItem(STORAGE_KEY, next);
     } catch {

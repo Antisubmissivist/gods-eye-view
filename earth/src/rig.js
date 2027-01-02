@@ -315,9 +315,13 @@ export function createRig({ widget, world, still }) {
       headingTurn: Cesium.Math.negativePiToPi(to.heading - from.heading),
       s: 0,
       v: 0,
+      elapsed: 0,
+      duration:
+        seconds ?? clamp(path.length * (to.street ? 0.65 : 0.72), 1.1, 3.8),
       cruise:
         path.length /
-        (seconds ?? clamp(path.length * (to.street ? 1 : 1.35), 1.3, 10)),
+        (seconds ?? clamp(path.length * (to.street ? 0.65 : 0.72), 1.1, 3.8)),
+      groundSampled: false,
     };
     if (still()) {
       place(poseAt(f, path.length));
@@ -371,26 +375,28 @@ export function createRig({ widget, world, still }) {
   function advanceFlight(f, dt) {
     const now = f.live?.();
     if (now) aimAt(f, now);
-    const left = f.path.length - f.s;
-    // Close to the street its pictures take over, so nothing waits for pieces.
-    const wanted = Math.min(
-      f.cruise * (street ? 1 : sharpness()),
-      left * 2.6 + f.path.length * 0.004,
-    );
-    f.v += (wanted - f.v) * (1 - Math.exp(-dt * 4));
-    f.s = Math.min(f.path.length, f.s + f.v * dt);
+    // Keep flights fluid and continuous: never brake to a crawl waiting on tiles.
+    const floorSpeed = f.to.street ? 1 : 0.72 + 0.28 * sharpness();
+    f.elapsed += dt * floorSpeed;
+    const progress = clamp(f.elapsed / f.duration, 0, 1);
+    // Smooth cubic ease-in-out along the van Wijk path.
+    const eased =
+      progress < 0.5
+        ? 4 * progress * progress * progress
+        : 1 - (-2 * progress + 2) ** 3 / 2;
+    f.s = f.path.length * eased;
     const range = f.path.at(f.s).range;
-    // Asking for the height of the ground is slow, so ask only on the way past
-    // a few marks, each about three times lower than the last.
-    const mark = Math.floor(Math.log(Math.max(range, 1) / 400) / 1.1);
-    if (!f.live && range < 40_000) {
-      if (mark !== f.mark) {
-        f.mark = mark;
-        f.groundAim = aimHeight(f.to) ?? f.groundAim;
-      }
+    // Sample ground height at most once on final low approach so GPU never stutters.
+    if (!f.live && !f.groundSampled && range < 2_500) {
+      f.groundSampled = true;
+      const g = aimHeight(f.to);
+      if (g !== undefined) f.groundAim = g;
+    }
+    if (!f.live && f.groundSampled) {
       const height =
-        f.to.height + (f.groundAim - f.to.height) * (1 - Math.exp(-dt * 3));
-      aimAt(f, { ...f.to, height, heading: undefined });
+        f.to.height + (f.groundAim - f.to.height) * (1 - Math.exp(-dt * 4));
+      if (Math.abs(height - f.to.height) > 0.2)
+        aimAt(f, { ...f.to, height, heading: undefined });
     }
 
     const pose = poseAt(f, f.s);
@@ -412,19 +418,17 @@ export function createRig({ widget, world, still }) {
       Matrix3.multiplyByVector(turn, pose.up, pose.up);
     }
     place(pose);
-    // What is on screen comes first; look ahead only once that is sharp.
-    if (sharp < 0.6) stopForeseeing();
-    else
-      foresee(
-        poseAt(
-          f,
-          Math.min(
-            f.path.length,
-            f.s + Math.max(f.v, f.cruise * 0.5) * LOOK_AHEAD_SECONDS,
-          ),
+    foresee(
+      poseAt(
+        f,
+        Math.min(
+          f.path.length,
+          f.s + f.cruise * LOOK_AHEAD_SECONDS,
         ),
-      );
-    if (f.path.length - f.s < (f.to.street ? 0.04 : 1e-4)) f.end(true);
+      ),
+    );
+    if (progress >= 1 || f.path.length - f.s < (f.to.street ? 0.04 : 1e-4))
+      f.end(true);
   }
 
   /**

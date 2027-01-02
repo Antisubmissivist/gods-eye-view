@@ -277,6 +277,35 @@ export const TEXT = {
     closer: 'Closer',
     farther: 'Farther',
     engine: 'Source code',
+    terms: 'Terms',
+    privacy: 'Privacy',
+    copyright: 'Copyright',
+    legal: {
+      terms: {
+        title: 'Terms of Service',
+        paragraphs: [
+          "God's Eye (antist.ai/gods-eye) is a non-commercial interactive 3D Earth and travel research interface operated by Antist.",
+          'Live aircraft, rail timetables, weather, traffic, and map geometry are aggregated from public and partner feeds on an "as is" basis and should not be relied on for navigation or safety-critical decisions.',
+          'Hotel, rail, and flight booking links redirect to official third-party providers (such as SmartEX, JR Ekinet, Rakuten Travel, Booking.com, Google Flights, and Skyscanner). All reservations and payments are completed directly by you on those third-party sites.',
+        ],
+      },
+      privacy: {
+        title: 'Privacy Policy',
+        paragraphs: [
+          'Your browser geolocation is requested only when you explicitly click "My location", is used solely to answer your current query, and is never stored on our servers.',
+          'Language choice, panel state, and open city vector blocks (OpenStreetMap / PLATEAU) are cached locally in your browser (localStorage, Cache Storage, and IndexedDB) for instant performance. You can clear them anytime via your browser settings.',
+          'Questions sent to the AI copilot are processed to fetch live map/transit facts and are not sold or used for third-party advertising.',
+        ],
+      },
+      copyright: {
+        title: 'Copyright & Data Attributions',
+        paragraphs: [
+          '© Antist (antist.ai). Site source code is published under the MIT License at github.com/Antisubmissivist/gods-eye-view.',
+          '3D Earth & Street View: Google Photorealistic 3D Tiles, Google Maps, and Dynamic Street View © Google, streamed via Cesium ion © Cesium GS, Inc. On-screen Google Maps and Cesium ion credits are required by their terms of service.',
+          'Open Data Sources: Japan 3D City Models by MLIT Project PLATEAU (CC BY 4.0); Map & road/building vectors © OpenStreetMap contributors (ODbL); Rail timetables by Transitous (open GTFS); Aviation by adsb.lol; Weather by Open-Meteo; Earthquakes by USGS; Fires by NASA FIRMS; Maritime by Digitraffic / AISStream.',
+        ],
+      },
+    },
   },
   zh: {
     myPlace: '我的位置',
@@ -511,6 +540,35 @@ export const TEXT = {
     closer: '靠近',
     farther: '拉远',
     engine: '源代码',
+    terms: '服务协议',
+    privacy: '隐私政策',
+    copyright: '版权声明',
+    legal: {
+      terms: {
+        title: '服务协议',
+        paragraphs: [
+          'God’s Eye（antist.ai/gods-eye）是由 Antist 运营的非商用 3D 地球探索与出行信息辅助网站。',
+          '站内展示的实时航班、列车时刻、城市车流、实时天气与三维地理数据均聚合自公开与合作数据源，按现状提供，仅供参考，请勿用于航空航海等安全关键导航。',
+          '新干线、酒店与机票预订按钮仅提供前往第三方官方平台（如 SmartEX、JR Ekinet、乐天 Travel、Booking.com、Google Flights、Skyscanner）的预填跳转链接，所有下单与付款均由您在官方页面自行核对并完成。',
+        ],
+      },
+      privacy: {
+        title: '隐私政策',
+        paragraphs: [
+          '浏览器定位仅在您主动点击“我的位置”时获取，仅用于当次距离与路线计算，服务端绝不落盘保存您的位置历史。',
+          '语言偏好、面板状态以及开源城市矢量块（OpenStreetMap / PLATEAU）仅保存在您本机浏览器的 localStorage、Cache Storage 与 IndexedDB 中以加快加载，您可随时在浏览器设置中清除。',
+          '提问内容仅用于实时调用地图与交通工具接口，不用于第三方广告追踪，也不向任何商业机构出售。',
+        ],
+      },
+      copyright: {
+        title: '版权与数据声明',
+        paragraphs: [
+          '© Antist（antist.ai）。本站核心代码以 MIT 开源协议发布于 github.com/Antisubmissivist/gods-eye-view。',
+          '三维地球与街景底图：Google Photorealistic 3D Tiles、Google Maps 与 Dynamic Street View 版权归 Google 所有，经 Cesium ion（© Cesium GS, Inc.）流式分发。依据 Google Maps 与 Cesium ion 服务条款，画面右下角须保留二者署名标识。',
+          '开源数据归属：日本 3D 建筑模型来自国土交通省 Project PLATEAU（CC BY 4.0）；全球道路与建筑矢量 © OpenStreetMap 贡献者（ODbL）；铁道时刻来自 Transitous；航空数据来自 adsb.lol；气象数据来自 Open-Meteo；地震来自 USGS；火点来自 NASA FIRMS；航运来自 Digitraffic / AISStream。',
+        ],
+      },
+    },
   },
   ja: {
     myPlace: '現在地',
@@ -757,6 +815,35 @@ export const TEXT = {
     closer: '近づく',
     farther: '離れる',
     engine: 'ソースコード',
+    terms: '利用規約',
+    privacy: 'プライバシー',
+    copyright: '著作権・出典',
+    legal: {
+      terms: {
+        title: '利用規約',
+        paragraphs: [
+          'God’s Eye（antist.ai/gods-eye）は Antist が運営する非商用の 3D 地球探索・移動支援ウェブサービスです。',
+          '航空機、鉄道時刻、交通流、天気、3D 都市データは公開・提携データ元から取得した参考情報であり、安全に関わるナビゲーション用途には使用しないでください。',
+          '新幹線・ホテル・航空券の予約ボタンは各公式予約サイト（スマートEX、えきねっと、楽天トラベル、Booking.com、Google フライト等）へ移動するもので、予約確定および決済はご自身で公式サイト上にて行うものとします。',
+        ],
+      },
+      privacy: {
+        title: 'プライバシーポリシー',
+        paragraphs: [
+          '位置情報は「現在地」ボタンを押した場合のみ取得し、その場の経路計算・検索にのみ使用します。サーバーに保存されることはありません。',
+          '言語設定やオープンデータ（OpenStreetMap / PLATEAU）の高速表示キャッシュはお使いのブラウザ内（localStorage / Cache Storage / IndexedDB）にのみ保存され、ブラウザ設定からいつでも削除できます。',
+          'AI への質問内容は地図・交通データの照会のみに使用し、第三者広告や追跡には使用しません。',
+        ],
+      },
+      copyright: {
+        title: '著作権・データ出典',
+        paragraphs: [
+          '© Antist（antist.ai）。ソースコードは MIT ライセンスのもと github.com/Antisubmissivist/gods-eye-view で公開しています。',
+          '3D 地球・ストリートビュー：Google Photorealistic 3D Tiles、Google マップおよび Dynamic Street View © Google（Cesium ion © Cesium GS, Inc. 経由）。両社の利用規約に基づき、地図画面上のクレジット表示を維持しています。',
+          'オープンデータ：日本 3D 都市モデル 国土交通省 Project PLATEAU（CC BY 4.0）、道路・建物データ © OpenStreetMap contributors（ODbL）、時刻表 Transitous、航空機 adsb.lol、気象 Open-Meteo、地震 USGS、火災 NASA FIRMS、船舶 Digitraffic / AISStream。',
+        ],
+      },
+    },
   },
 };
 

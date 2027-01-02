@@ -332,7 +332,6 @@ function setLayer(name, on) {
     if (name === 'traffic') traffic?.set(on);
     if (name === 'plateau') void plateau?.set(on);
     if (name === 'gta') {
-      $('gta').setAttribute('aria-pressed', String(on));
       trains?.setFlatGround(on);
       traffic?.setFlatGround(on);
       void gta?.set(on);
@@ -615,13 +614,9 @@ $('roam').onclick = () => {
   layout.fold();
   void roam.toggle();
 };
-$('mood').onclick = () => {
-  atmosphere?.cycle();
-};
-$('gta').onclick = () => {
-  if (!gta) return;
-  setLayer('gta', !base.gta);
-};
+for (const btn of document.querySelectorAll('footer [data-legal]')) {
+  btn.onclick = () => column.showLegal(btn.dataset.legal);
+}
 $('walk').onclick = () => void walk();
 addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
@@ -782,16 +777,7 @@ async function startGlobe() {
     traffic,
     gta,
     canvas: $('sky-fx'),
-    onChange({ mode, weather }) {
-      const temp =
-        weather && Number.isFinite(weather.tempC)
-          ? ` · ${Math.round(weather.tempC)}°`
-          : '';
-      $('mood-label').textContent = `${t.moods[mode]}${mode === 'live' ? temp : ''}`;
-      $('mood').dataset.active = String(mode !== 'day');
-    },
   });
-  $('mood-label').textContent = t.moods.day;
   // Google's street pictures may be shown only beside Google's own globe.
   if (globe.world.kind === 'google')
     street = createStreet({
