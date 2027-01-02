@@ -1,19 +1,21 @@
 /**
- * Low-altitude ambient road traffic rendered in a single draw call.
+ * Low-altitude city road traffic: real 3D buses & cars close up + light streams.
  *
  * Pulls arterial road geometry from `/api/earth/roads` (cached 24 h at the
- * edge) whenever the camera drops below 5 km, then glides warm-white headlights
- * and ruby tail-lights along both lanes at realistic speeds.
+ * edge and persisted locally by sw.js). Vehicles near the camera wear real 3D
+ * GLB models (city buses & sedans) oriented smoothly along each street curve;
+ * distant traffic stays in a single BillboardCollection draw call.
  */
 import * as Cesium from 'cesium';
 
-const { Cartesian3, Color } = Cesium;
-const { clamp } = Cesium.Math;
+const { Cartesian3, Color, Matrix4, HeadingPitchRoll } = Cesium;
+const { clamp, toRadians } = Cesium.Math;
 const SHOW_BELOW = 5_500;
+const MODELS_BELOW = 2_400;
 const METRES_PER_DEG = 111_200;
 const LANE_OFFSET_M = 3.2;
+const modelUrl = (name) => `${import.meta.env.BASE_URL}models/${name}.glb`;
 
-/** Deterministic pseudo-random generator for stable vehicle placement. */
 function mulberry32(seed) {
   let a = seed >>> 0;
   return () => {
@@ -33,13 +35,14 @@ export function buildRoad(road) {
     const [lon1, lat1] = path[i];
     const cos = Math.cos(((lat0 + lat1) * Math.PI) / 360);
     cum.push(
-      cum[i - 1] + Math.hypot(lat1 - lat0, (lon1 - lon0) * cos) * METRES_PER_DEG,
+      cum[i - 1] +
+        Math.hypot(lat1 - lat0, (lon1 - lon0) * cos) * METRES_PER_DEG,
     );
   }
   return { ...road, cum, total: cum[cum.length - 1] };
 }
 
-/** Sample a point along a measured road with lateral lane offset (metres). */
+/** Sample position and travel heading (degrees) along a road with lane offset. */
 export function sampleRoad(road, dist, dir, lateralM = LANE_OFFSET_M) {
   const d = clamp(dist, 0, road.total);
   let i = 1;
@@ -55,12 +58,13 @@ export function sampleRoad(road, dist, dir, lateralM = LANE_OFFSET_M) {
   const dx = (lon1 - lon0) * cos * dir;
   const dy = (lat1 - lat0) * dir;
   const len = Math.hypot(dx, dy) || 1;
-  // Offset to the left lane in Japan-like or standard dual carriageway split.
+  const heading = ((Math.atan2(dx, dy) * 180) / Math.PI + 360) % 360;
   const nx = (-dy / len) * lateralM;
   const ny = (dx / len) * lateralM;
   return {
     lat: lat + ny / METRES_PER_DEG,
     lon: lon + nx / (METRES_PER_DEG * cos),
+    heading,
   };
 }
 
@@ -90,9 +94,11 @@ const TAIL_SPRITE = makeLightSprite(
 );
 
 export function createTraffic({ widget, rig, strong, draw, onStatus }) {
-  const { scene, camera } = widget;
-  const maxCars = strong ? 380 : 210;
+  const { scene, camera, canvas } = widget;
+  const maxCars = strong ? 340 : 190;
+  const maxModels = strong ? 36 : 18;
   const lights = scene.primitives.add(new Cesium.BillboardCollection());
+  const loading = new Set();
   let enabled = true;
   let nightBoost = 0;
   let cars = [];
@@ -100,11 +106,80 @@ export function createTraffic({ widget, rig, strong, draw, onStatus }) {
   let busy = false;
   let ground = 0;
   let lastGroundAt = 0;
+  let lastSort = 0;
   let lastFrame = performance.now();
 
+  function dropModel(car) {
+    if (car.model) scene.primitives.remove(car.model);
+    car.model = null;
+  }
+
   function clearCars() {
+    for (const car of cars) dropModel(car);
     lights.removeAll();
     cars = [];
+  }
+
+  function poseCar(car) {
+    const pos = Cartesian3.fromDegrees(car.lon, car.lat, ground + 1.8);
+    car.model.modelMatrix = Cesium.Transforms.headingPitchRollToFixedFrame(
+      pos,
+      new HeadingPitchRoll(toRadians(car.heading + 180), 0, 0),
+      Cesium.Ellipsoid.WGS84,
+      Cesium.Transforms.eastNorthUpToFixedFrame,
+      new Matrix4(),
+    );
+  }
+
+  async function giveModel(car) {
+    loading.add(car.id);
+    try {
+      const model = await Cesium.Model.fromGltfAsync({
+        url: modelUrl(car.kind),
+        modelMatrix: Matrix4.IDENTITY,
+        minimumPixelSize: car.kind === 'bus' ? 20 : 14,
+        environmentMapOptions: { enabled: false },
+        incrementallyLoadTextures: false,
+      });
+      if (!car.wantsModel || !enabled) return model.destroy();
+      car.model = scene.primitives.add(model);
+      poseCar(car);
+      draw();
+    } catch (error) {
+      console.warn('[traffic] model', car.kind, error?.message || error);
+    } finally {
+      loading.delete(car.id);
+    }
+  }
+
+  function castModels() {
+    const height = camera.positionCartographic.height;
+    const near = enabled && height < MODELS_BELOW;
+    const middle = { x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 };
+    for (const car of cars) {
+      if (!near) {
+        car.off = Infinity;
+        continue;
+      }
+      const at = Cesium.SceneTransforms.worldToWindowCoordinates(
+        scene,
+        car.billboard.position,
+      );
+      car.off = at ? Math.hypot(at.x - middle.x, at.y - middle.y) : Infinity;
+    }
+    const ranked = [...cars].sort((a, b) => {
+      // Prioritize city buses slightly so they are always visible on avenues.
+      const bonusA = a.kind === 'bus' ? -80 : 0;
+      const bonusB = b.kind === 'bus' ? -80 : 0;
+      return a.off + bonusA - (b.off + bonusB);
+    });
+    ranked.forEach((car, index) => {
+      car.wantsModel = near && index < maxModels && car.off < canvas.clientWidth * 0.7;
+      if (car.wantsModel && !car.model && !loading.has(car.id))
+        void giveModel(car);
+      else if (!car.wantsModel && car.model) dropModel(car);
+      car.billboard.show = enabled && (!car.model || nightBoost > 0.35);
+    });
   }
 
   function spawn(rawRoads) {
@@ -116,7 +191,7 @@ export function createTraffic({ widget, rig, strong, draw, onStatus }) {
     }
     const rng = mulberry32(roads.length * 9973);
     const totalWeight = roads.reduce((s, r) => s + r.total * r.rank, 0);
-    const speedByRank = { 3: 24, 2: 15, 1: 11 };
+    const speedByRank = { 3: 22, 2: 14, 1: 10 };
 
     for (const road of roads) {
       const share = Math.max(
@@ -125,7 +200,10 @@ export function createTraffic({ widget, rig, strong, draw, onStatus }) {
       );
       for (let i = 0; i < share && cars.length < maxCars; i++) {
         const dir = road.oneway ? 1 : i % 2 === 0 ? 1 : -1;
-        const speed = (speedByRank[road.rank] ?? 13) * (0.78 + rng() * 0.44);
+        const isBus = road.rank <= 2 && i % 4 === 0;
+        const speed =
+          (speedByRank[road.rank] ?? 12) *
+          (isBus ? 0.72 : 0.8 + rng() * 0.42);
         const dist = rng() * road.total;
         const isTail = dir < 0;
         const p = sampleRoad(road, dist, dir);
@@ -133,13 +211,29 @@ export function createTraffic({ widget, rig, strong, draw, onStatus }) {
           image: isTail ? TAIL_SPRITE : HEAD_SPRITE,
           imageId: isTail ? 'car-tail' : 'car-head',
           color: Color.WHITE,
-          position: Cartesian3.fromDegrees(p.lon, p.lat, ground + 4.2),
+          position: Cartesian3.fromDegrees(p.lon, p.lat, ground + 4.0),
           eyeOffset: new Cartesian3(0, 0, -4),
-          scale: isTail ? 0.42 : 0.48,
+          scale: isTail ? 0.4 : 0.46,
         });
-        cars.push({ road, dir, speed, dist, isTail, billboard });
+        cars.push({
+          id: `v-${cars.length}`,
+          kind: isBus ? 'bus' : 'car',
+          road,
+          dir,
+          speed,
+          dist,
+          lat: p.lat,
+          lon: p.lon,
+          heading: p.heading,
+          isTail,
+          billboard,
+          model: null,
+          wantsModel: false,
+          off: Infinity,
+        });
       }
     }
+    lastSort = 0;
     onStatus?.('on', cars.length);
     draw();
   }
@@ -150,6 +244,7 @@ export function createTraffic({ widget, rig, strong, draw, onStatus }) {
     if (height > SHOW_BELOW) {
       if (cars.length) {
         lights.show = false;
+        for (const car of cars) if (car.model) car.model.show = false;
         draw();
       }
       if (!cars.length) onStatus?.('closer');
@@ -195,6 +290,7 @@ export function createTraffic({ widget, rig, strong, draw, onStatus }) {
     if (height > SHOW_BELOW) {
       if (lights.show) {
         lights.show = false;
+        for (const car of cars) if (car.model) car.model.show = false;
         draw();
       }
       return;
@@ -203,23 +299,38 @@ export function createTraffic({ widget, rig, strong, draw, onStatus }) {
     const now = performance.now();
     const dt = Math.min(0.05, (now - lastFrame) / 1000);
     lastFrame = now;
-    if (now - lastGroundAt > 1200) {
+    if (now - lastGroundAt > 1000) {
       lastGroundAt = now;
       ground = rig.ground();
     }
-    const baseScale = clamp(0.36 + (1 - height / SHOW_BELOW) * 0.44, 0.3, 0.85);
+    const baseScale = clamp(
+      0.34 + (1 - height / SHOW_BELOW) * 0.42,
+      0.28,
+      0.8,
+    );
     const glow = 1 + nightBoost * 0.65;
     for (const car of cars) {
       car.dist += car.speed * car.dir * dt;
       if (car.dist > car.road.total) car.dist -= car.road.total;
       else if (car.dist < 0) car.dist += car.road.total;
       const p = sampleRoad(car.road, car.dist, car.dir);
+      car.lat = p.lat;
+      car.lon = p.lon;
+      car.heading = p.heading;
       car.billboard.position = Cartesian3.fromDegrees(
         p.lon,
         p.lat,
-        ground + 4.2,
+        ground + 4.0,
       );
-      car.billboard.scale = baseScale * (car.isTail ? 0.92 : 1.05) * glow;
+      car.billboard.scale = baseScale * (car.isTail ? 0.9 : 1.05) * glow;
+      if (car.model) {
+        car.model.show = true;
+        poseCar(car);
+      }
+    }
+    if (now - lastSort > 800) {
+      lastSort = now;
+      castModels();
     }
     draw();
   }
@@ -240,11 +351,11 @@ export function createTraffic({ widget, rig, strong, draw, onStatus }) {
       }
     },
     isOn: () => enabled,
-    /** Increase headlight/tail-light glow at sunset or night (0..1). */
     setNight(amount) {
       nightBoost = clamp(Number(amount) || 0, 0, 1);
     },
     count: () => cars.length,
+    models: () => cars.filter((c) => c.model).length,
     destroy() {
       stop();
       clearCars();

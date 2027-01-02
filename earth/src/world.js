@@ -140,17 +140,17 @@ async function createGoogleWorld(scene, quality) {
     Cesium,
     import.meta.env.CESIUM_ION_TOKEN,
   );
-  // Pieces already seen stay ready, so going back up is instant.
-  tileset.cacheBytes = 512 * MB;
-  tileset.maximumCacheOverflowBytes = 256 * MB;
+  // Keep visited places hot in memory so revisiting them never re-blurs.
+  tileset.cacheBytes = 1536 * MB;
+  tileset.maximumCacheOverflowBytes = 512 * MB;
   tileset.maximumScreenSpaceError = quality.error;
   // Load what is in front first, and never throw a half-finished view away.
   tileset.cullRequestsWhileMoving = false;
   tileset.preloadFlightDestinations = true;
   tileset.preferLeaves = false;
-  tileset.foveatedScreenSpaceError = true;
-  tileset.foveatedTimeDelay = 0;
-  tileset.dynamicScreenSpaceError = true;
+  tileset.foveatedScreenSpaceError = false;
+  // Dynamic SSE caused the lower half of tilted city views to turn to mush.
+  tileset.dynamicScreenSpaceError = false;
   // Both of these read data back from the GPU while the camera moves, which
   // stops everything until it has caught up. Together they took 9.6 seconds of
   // a 15-second dive. The pictures already contain their light, and the camera

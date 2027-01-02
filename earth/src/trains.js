@@ -1,19 +1,19 @@
 /**
  * Live 3D Shinkansen and commuter trains gliding along real railway polylines.
  *
- * Positions are interpolated at 60 fps between three-minute Transitous refreshes.
- * Nearby trains wear 3D GLB models; distant ones glow in their line colour.
- * Supports third-person rail chasing and a first-person cab view from the nose.
+ * Only shown when zoomed in (< 90 km) so space views stay clean. Stitches
+ * consecutive station legs smoothly and hides expired/parked trains so every
+ * clickable Shinkansen or commuter train is genuinely in motion.
  */
 import * as Cesium from 'cesium';
 
 const { Cartesian3, Matrix4, HeadingPitchRoll } = Cesium;
 const { toRadians, clamp } = Cesium.Math;
-const MODELS = { light: 22, strong: 56 };
+const MODELS = { light: 24, strong: 60 };
 const SMALLEST_PX = 28;
-const SHOW_BELOW = 240_000;
+const SHOW_BELOW = 90_000;
 const REFRESH_MS = 180_000;
-const GRACE_MS = 45_000;
+const GRACE_MS = 20_000;
 const url = (name) => `${import.meta.env.BASE_URL}models/${name}.glb`;
 
 const METRES_PER_DEG = 111_200;
@@ -31,25 +31,23 @@ export function measureTrack(path) {
   return { cum, total: cum[cum.length - 1] };
 }
 
-/** Exact position, heading (degrees) and speed along a train's current leg. */
-export function positionAlong(train, nowMs) {
-  if (!train?.path || train.path.length < 2) return null;
-  if (nowMs < train.dep - GRACE_MS || nowMs > train.arr + GRACE_MS) return null;
-  const span = Math.max(1000, train.arr - train.dep);
-  const raw = (nowMs - train.dep) / span;
-  // Gentle station acceleration and braking at leg endpoints.
+function positionOnLeg(leg, nowMs) {
+  if (!leg?.path || leg.path.length < 2) return null;
+  if (nowMs < leg.dep - GRACE_MS || nowMs > leg.arr + GRACE_MS) return null;
+  const span = Math.max(1000, leg.arr - leg.dep);
+  const raw = (nowMs - leg.dep) / span;
   const u = clamp(raw, 0, 1);
-  const eased = u < 0.08 ? (u * u) / 0.16 + u * 0.5 : u > 0.92 ? 1 - ((1 - u) * (1 - u)) / 0.16 - (1 - u) * 0.5 : u;
-  const track = train._track ?? (train._track = measureTrack(train.path));
-  const target = track.total * clamp(eased, 0, 1);
+  const track = leg._track ?? (leg._track = measureTrack(leg.path));
+  if (track.total < 80) return null;
+  const target = track.total * u;
 
   let i = 1;
   while (i < track.cum.length - 1 && track.cum[i] < target) i += 1;
   const d0 = track.cum[i - 1];
   const d1 = track.cum[i];
   const frac = d1 > d0 ? clamp((target - d0) / (d1 - d0), 0, 1) : 0;
-  const [lon0, lat0] = train.path[i - 1];
-  const [lon1, lat1] = train.path[i];
+  const [lon0, lat0] = leg.path[i - 1];
+  const [lon1, lat1] = leg.path[i];
   const lat = lat0 + (lat1 - lat0) * frac;
   const lon = lon0 + (lon1 - lon0) * frac;
   const cos = Math.max(0.05, Math.cos((lat * Math.PI) / 180));
@@ -58,12 +56,34 @@ export function positionAlong(train, nowMs) {
   const heading = ((Math.atan2(east, north) * 180) / Math.PI + 360) % 360;
   const avgKmh = (track.total / (span / 1000)) * 3.6;
   const dwelling = raw < 0 || raw > 1;
-  const speedKmh = dwelling
-    ? 0
-    : Math.round(
-        avgKmh * (u < 0.06 ? u / 0.06 : u > 0.94 ? (1 - u) / 0.06 : 1),
-      );
-  return { lat, lon, heading, speedKmh, progress: u, dwelling };
+  const speedKmh = dwelling ? 0 : Math.round(avgKmh);
+  return {
+    lat,
+    lon,
+    heading,
+    speedKmh,
+    progress: u,
+    dwelling,
+    from: leg.from,
+    to: leg.to,
+  };
+}
+
+/** Exact position, heading (degrees) and speed along a single or multi-leg train. */
+export function positionAlong(train, nowMs) {
+  if (!train) return null;
+  if (Array.isArray(train.legs) && train.legs.length) {
+    // Prefer the leg actively running right now.
+    const active = train.legs.find((l) => l.dep <= nowMs && nowMs <= l.arr);
+    if (active) return positionOnLeg(active, nowMs);
+    // Otherwise bridge a short station dwell between consecutive legs.
+    const upcoming = train.legs.find(
+      (l) => nowMs >= l.dep - GRACE_MS && nowMs <= l.arr,
+    );
+    if (upcoming) return positionOnLeg(upcoming, nowMs);
+    return null;
+  }
+  return positionOnLeg(train, nowMs);
 }
 
 const TRAIN_DOT = (() => {
@@ -94,7 +114,6 @@ export function createTrains({ widget, rig, strong, draw, onStatus }) {
   let fetchedBox = null;
   let busy = false;
   let lastSort = 0;
-  let lastSlow = 0;
   let lastFloor = 0;
   let turn = 0;
 
@@ -102,12 +121,8 @@ export function createTrains({ widget, rig, strong, draw, onStatus }) {
     const { lat, lon, range } = rig.looking();
     const latDeg = (lat * 180) / Math.PI;
     const lonDeg = (lon * 180) / Math.PI;
-    const halfLat = clamp((range / 111_200) * 0.9, 0.14, 0.9);
-    const halfLon = clamp(
-      halfLat / Math.max(0.2, Math.cos(lat)),
-      0.16,
-      1.1,
-    );
+    const halfLat = clamp((range / 111_200) * 0.9, 0.14, 0.75);
+    const halfLon = clamp(halfLat / Math.max(0.2, Math.cos(lat)), 0.16, 0.9);
     return {
       lat: latDeg,
       lon: lonDeg,
@@ -133,6 +148,13 @@ export function createTrains({ widget, rig, strong, draw, onStatus }) {
     items.clear();
   }
 
+  function hideAll() {
+    for (const entry of items.values()) {
+      entry.light.show = false;
+      if (entry.model) entry.model.show = false;
+    }
+  }
+
   function colorFor(train) {
     if (train.color) return train.color;
     return train.kind === 'shinkansen' ? '#58c4ff' : '#7ae582';
@@ -140,8 +162,11 @@ export function createTrains({ widget, rig, strong, draw, onStatus }) {
 
   function ingest(list, at) {
     fetchedAt = at;
+    const now = Date.now();
     const keep = new Set();
     for (const train of list) {
+      const pos = positionAlong(train, now);
+      if (!pos) continue;
       keep.add(train.id);
       const existing = items.get(train.id);
       const idPayload = { kind: 'train', train, at };
@@ -151,14 +176,12 @@ export function createTrains({ widget, rig, strong, draw, onStatus }) {
         if (existing.model) existing.model.id = idPayload;
         continue;
       }
-      const pos = positionAlong(train, Date.now());
-      if (!pos) continue;
       items.set(train.id, {
         id: train.id,
         train,
         floor: undefined,
         spot: null,
-        position: Cartesian3.fromDegrees(pos.lon, pos.lat, ground + 2),
+        position: Cartesian3.fromDegrees(pos.lon, pos.lat, ground + 2.6),
         facing: pos.heading,
         model: null,
         wantsModel: false,
@@ -187,6 +210,7 @@ export function createTrains({ widget, rig, strong, draw, onStatus }) {
     if (!enabled || busy || document.hidden) return;
     const height = camera.positionCartographic.height;
     if (height > SHOW_BELOW) {
+      hideAll();
       if (!items.size) onStatus?.('closer');
       return;
     }
@@ -194,8 +218,8 @@ export function createTrains({ widget, rig, strong, draw, onStatus }) {
     const fresh = Date.now() - lastFetch < REFRESH_MS;
     const nearPrev =
       fetchedBox &&
-      Math.abs(fetchedBox.lat - box.lat) < 0.16 &&
-      Math.abs(fetchedBox.lon - box.lon) < 0.2;
+      Math.abs(fetchedBox.lat - box.lat) < 0.14 &&
+      Math.abs(fetchedBox.lon - box.lon) < 0.18;
     if (!force && fresh && nearPrev) return;
     busy = true;
     if (!items.size) onStatus?.('loading');
@@ -251,7 +275,6 @@ export function createTrains({ widget, rig, strong, draw, onStatus }) {
     const pos = positionAlong(entry.train, now);
     if (!pos) return false;
     const floor = entry.floor ?? ground;
-    // Slight clearance above rough photogrammetry rails and viaducts.
     const height = floor + 2.6;
     entry.facing = pos.heading;
     entry.spot = {
@@ -281,10 +304,10 @@ export function createTrains({ widget, rig, strong, draw, onStatus }) {
 
   function cast() {
     const middle = { x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 };
-    const near = camera.positionCartographic.height < 60_000;
+    const near = camera.positionCartographic.height < 45_000;
     const all = [];
     for (const entry of items.values()) {
-      if (!entry.spot) continue;
+      if (!entry.spot || entry.spot.dwelling) continue;
       const at = Cesium.SceneTransforms.worldToWindowCoordinates(
         scene,
         entry.position,
@@ -303,8 +326,13 @@ export function createTrains({ widget, rig, strong, draw, onStatus }) {
       if (entry.wantsModel && !entry.model && !loading.has(entry.id))
         void giveModel(entry);
       else if (!entry.wantsModel && entry.model) dropModel(entry);
-      entry.light.show = enabled && (!entry.model || entry.train.kind === 'shinkansen');
-      entry.light.scale = entry.model ? 0.24 : entry.train.kind === 'shinkansen' ? 0.48 : 0.34;
+      entry.light.show =
+        enabled && (!entry.model || entry.train.kind === 'shinkansen');
+      entry.light.scale = entry.model
+        ? 0.24
+        : entry.train.kind === 'shinkansen'
+          ? 0.44
+          : 0.3;
     });
   }
 
@@ -322,7 +350,8 @@ export function createTrains({ widget, rig, strong, draw, onStatus }) {
     }
     if (!visible.length) return;
     const first = visible.find((e) => e.id === chosen);
-    const picked = first && turn % 2 ? first : visible[(turn >> 1) % visible.length];
+    const picked =
+      first && turn % 2 ? first : visible[(turn >> 1) % visible.length];
     turn += 1;
     const h = rig.groundAt(
       toRadians(picked.spot.lat),
@@ -333,14 +362,16 @@ export function createTrains({ widget, rig, strong, draw, onStatus }) {
 
   function step() {
     if (!enabled || document.hidden || !items.size) return;
-    const now = Date.now();
     const height = camera.positionCartographic.height;
-    const close = height < 25_000;
-    if (!close && now - lastSlow < 200) return;
-    lastSlow = now;
+    if (height > SHOW_BELOW) {
+      hideAll();
+      return;
+    }
+    const now = Date.now();
     for (const entry of items.values()) {
       const alive = place(entry, now);
-      if (!alive) {
+      // Hide parked or expired trains unless actively followed.
+      if (!alive || (entry.spot.dwelling && entry.id !== chosen)) {
         entry.light.show = false;
         if (entry.model) entry.model.show = false;
         continue;
@@ -349,6 +380,8 @@ export function createTrains({ widget, rig, strong, draw, onStatus }) {
       if (entry.model) {
         entry.model.show = true;
         pose(entry);
+      } else {
+        entry.light.show = true;
       }
     }
     feelGround(now);
@@ -362,7 +395,7 @@ export function createTrains({ widget, rig, strong, draw, onStatus }) {
 
   const stop = rig.before(step);
   camera.moveEnd.addEventListener(() => void refresh());
-  const timer = setInterval(() => void refresh(), 30_000);
+  const timer = setInterval(() => void refresh(), 25_000);
 
   return {
     refresh,
@@ -391,9 +424,12 @@ export function createTrains({ widget, rig, strong, draw, onStatus }) {
       return items.get(id)?.train.name ?? null;
     },
     count() {
+      const moving = [...items.values()].filter(
+        (e) => e.spot && !e.spot.dwelling,
+      );
       return {
-        all: items.size,
-        models: [...items.values()].filter((e) => e.model).length,
+        all: moving.length,
+        models: moving.filter((e) => e.model).length,
       };
     },
     destroy() {

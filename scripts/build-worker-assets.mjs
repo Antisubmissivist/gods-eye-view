@@ -56,6 +56,9 @@ const required = [
   'models/cargo.glb',
   'models/shinkansen.glb',
   'models/train.glb',
+  'models/bus.glb',
+  'models/car.glb',
+  'sw.js',
   'data/cables.json',
   'data/places.json',
 ];

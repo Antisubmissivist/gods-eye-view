@@ -17,8 +17,8 @@ import { createWorld } from './world.js';
  * A full window is a third larger than the globe beside the words; `least`
  * lets it be drawn a little coarser, so that it moves just as smoothly.
  */
-const LIGHT = { pixels: 1_000_000, least: 0.85, error: 24, downloads: 14 };
-const STRONG = { pixels: 2_600_000, least: 1, error: 16, downloads: 24 };
+const LIGHT = { pixels: 1_900_000, least: 1, error: 12, downloads: 18 };
+const STRONG = { pixels: 3_600_000, least: 1, error: 8, downloads: 28 };
 
 function chooseQuality(context) {
   const info = context._gl.getExtension('WEBGL_debug_renderer_info');

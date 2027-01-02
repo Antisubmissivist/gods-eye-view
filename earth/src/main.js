@@ -840,6 +840,13 @@ async function startGlobe() {
     sights,
     street,
   });
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    void navigator.serviceWorker
+      .register(`${import.meta.env.BASE_URL}sw.js`, {
+        scope: import.meta.env.BASE_URL,
+      })
+      .catch(() => {});
+  }
 }
 
 // Let the words reach the screen before the heavy script starts.

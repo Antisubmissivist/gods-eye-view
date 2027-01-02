@@ -857,8 +857,32 @@ export function createRig({ widget, world, still }) {
       scene.requestRender();
     },
     release() {
-      if (chase?.cab) camera.frustum.fov = AIR_ANGLE;
+      const was = chase;
+      const spot = was?.get?.();
       chase = null;
+      drag = null;
+      orbit = null;
+      wheel = 0;
+      controller.enableRotate = true;
+      controller.enableTilt = true;
+      controller.enableInputs = !roaming;
+      if (was?.cab) camera.frustum.fov = AIR_ANGLE;
+      // Pull gently up to a safe overview angle so dragging after exiting cab/rail
+      // chase never whips the camera across the horizon.
+      if (spot && (was?.cab || camera.pitch > Cesium.Math.toRadians(-20))) {
+        void flyTo(
+          {
+            lat: spot.lat,
+            lon: spot.lon,
+            range: 280,
+            heading: Cesium.Math.toDegrees(camera.heading),
+            pitch: -36,
+          },
+          { seconds: 0.55 },
+        );
+      } else {
+        scene.requestRender();
+      }
     },
     looking,
     aimed,
