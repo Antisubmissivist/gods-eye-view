@@ -146,11 +146,10 @@ export function createGtaWorld({ widget, world, rig, mobile, draw, onStatus }) {
   const blocks = new Map();
   const inflight = new Set();
   let fullGta = false;
-  let hybridActive = false;
-  let hybridTimer = null;
   let grade = 0;
+  let baseHeight = 0;
 
-  function buildBlockPrimitives(data, { full = true } = {}) {
+  function buildBlockPrimitives(data, baseH = 0) {
     const group = new Cesium.PrimitiveCollection();
     const byKind = [[], [], []];
     const lampSpots = [];
@@ -161,145 +160,143 @@ export function createGtaWorld({ widget, world, rig, mobile, draw, onStatus }) {
       }
     }
 
-    if (full) {
-      for (const b of data.buildings ?? []) {
-        if (!b?.p || b.p.length < 3) continue;
-        const positions = ringPositions(b.p);
-        byKind[b.k ?? 0].push(
+    for (const b of data.buildings ?? []) {
+      if (!b?.p || b.p.length < 3) continue;
+      const positions = ringPositions(b.p);
+      byKind[b.k ?? 0].push(
+        new GeometryInstance({
+          geometry: new PolygonGeometry({
+            polygonHierarchy: new PolygonHierarchy(positions),
+            height: baseH,
+            extrudedHeight: baseH + b.h,
+            perPositionHeight: false,
+          }),
+        }),
+      );
+    }
+
+    byKind.forEach((instances, kindIdx) => {
+      if (!instances.length) return;
+      group.add(
+        new Cesium.Primitive({
+          geometryInstances: instances,
+          appearance: new Cesium.MaterialAppearance({
+            material: mats[kindIdx],
+            faceForward: true,
+            closed: true,
+          }),
+          asynchronous: true,
+        }),
+      );
+    });
+
+    // Flat asphalt roads
+    const roadInstances = [];
+    for (const r of data.roads ?? []) {
+      if (!r?.p || r.p.length < 2) continue;
+      roadInstances.push(
+        new GeometryInstance({
+          geometry: new Cesium.CorridorGeometry({
+            positions: ringPositions(r.p),
+            width: r.w || 7,
+            height: baseH + 0.35,
+            cornerType: Cesium.CornerType.MITERED,
+          }),
+        }),
+      );
+    }
+    if (roadInstances.length) {
+      group.add(
+        new Cesium.Primitive({
+          geometryInstances: roadInstances,
+          appearance: new Cesium.MaterialAppearance({ material: roadMat }),
+          asynchronous: true,
+        }),
+      );
+    }
+
+    // Surface rails
+    const railInstances = [];
+    for (const line of data.rails ?? []) {
+      if (!line || line.length < 2) continue;
+      railInstances.push(
+        new GeometryInstance({
+          geometry: new Cesium.CorridorGeometry({
+            positions: ringPositions(line),
+            width: 4.5,
+            height: baseH + 0.55,
+          }),
+        }),
+      );
+    }
+    if (railInstances.length) {
+      group.add(
+        new Cesium.Primitive({
+          geometryInstances: railInstances,
+          appearance: new Cesium.MaterialAppearance({ material: railMat }),
+          asynchronous: true,
+        }),
+      );
+    }
+
+    // Parks & water
+    const polyLayer = (rings, height, mat) => {
+      const inst = [];
+      for (const ring of rings ?? []) {
+        if (!ring || ring.length < 3) continue;
+        inst.push(
           new GeometryInstance({
             geometry: new PolygonGeometry({
-              polygonHierarchy: new PolygonHierarchy(positions),
-              height: 0,
-              extrudedHeight: b.h,
-              perPositionHeight: false,
+              polygonHierarchy: new PolygonHierarchy(ringPositions(ring)),
+              height: baseH + height,
             }),
           }),
         );
       }
-
-      byKind.forEach((instances, kindIdx) => {
-        if (!instances.length) return;
+      if (inst.length) {
         group.add(
           new Cesium.Primitive({
-            geometryInstances: instances,
-            appearance: new Cesium.MaterialAppearance({
-              material: mats[kindIdx],
-              faceForward: true,
-              closed: true,
-            }),
-            asynchronous: true,
-          }),
-        );
-      });
-
-      // Flat asphalt roads
-      const roadInstances = [];
-      for (const r of data.roads ?? []) {
-        if (!r?.p || r.p.length < 2) continue;
-        roadInstances.push(
-          new GeometryInstance({
-            geometry: new Cesium.CorridorGeometry({
-              positions: ringPositions(r.p),
-              width: r.w || 7,
-              height: 0.35,
-              cornerType: Cesium.CornerType.MITERED,
-            }),
-          }),
-        );
-      }
-      if (roadInstances.length) {
-        group.add(
-          new Cesium.Primitive({
-            geometryInstances: roadInstances,
-            appearance: new Cesium.MaterialAppearance({ material: roadMat }),
+            geometryInstances: inst,
+            appearance: new Cesium.MaterialAppearance({ material: mat }),
             asynchronous: true,
           }),
         );
       }
+    };
+    polyLayer(data.water, 0.18, waterMat);
+    polyLayer(data.parks, 0.25, parkMat);
 
-      // Surface rails
-      const railInstances = [];
-      for (const line of data.rails ?? []) {
-        if (!line || line.length < 2) continue;
-        railInstances.push(
-          new GeometryInstance({
-            geometry: new Cesium.CorridorGeometry({
-              positions: ringPositions(line),
-              width: 4.5,
-              height: 0.55,
-            }),
+    // 3D low-poly tree canopies (batched single draw call)
+    const treeInstances = [];
+    for (const [lon, lat] of data.trees ?? []) {
+      treeInstances.push(
+        new GeometryInstance({
+          geometry: new Cesium.EllipsoidGeometry({
+            radii: new Cartesian3(2.8, 2.8, 3.6),
           }),
-        );
-      }
-      if (railInstances.length) {
-        group.add(
-          new Cesium.Primitive({
-            geometryInstances: railInstances,
-            appearance: new Cesium.MaterialAppearance({ material: railMat }),
-            asynchronous: true,
-          }),
-        );
-      }
-
-      // Parks & water
-      const polyLayer = (rings, height, mat) => {
-        const inst = [];
-        for (const ring of rings ?? []) {
-          if (!ring || ring.length < 3) continue;
-          inst.push(
-            new GeometryInstance({
-              geometry: new PolygonGeometry({
-                polygonHierarchy: new PolygonHierarchy(ringPositions(ring)),
-                height,
-              }),
-            }),
-          );
-        }
-        if (inst.length) {
-          group.add(
-            new Cesium.Primitive({
-              geometryInstances: inst,
-              appearance: new Cesium.MaterialAppearance({ material: mat }),
-              asynchronous: true,
-            }),
-          );
-        }
-      };
-      polyLayer(data.water, 0.18, waterMat);
-      polyLayer(data.parks, 0.25, parkMat);
-
-      // 3D low-poly tree canopies (batched single draw call)
-      const treeInstances = [];
-      for (const [lon, lat] of data.trees ?? []) {
-        treeInstances.push(
-          new GeometryInstance({
-            geometry: new Cesium.EllipsoidGeometry({
-              radii: new Cartesian3(2.8, 2.8, 3.6),
-            }),
-            modelMatrix: Cesium.Transforms.eastNorthUpToFixedFrame(
-              Cartesian3.fromDegrees(lon, lat, 4.2),
-            ),
-          }),
-        );
-      }
-      if (treeInstances.length) {
-        group.add(
-          new Cesium.Primitive({
-            geometryInstances: treeInstances,
-            appearance: new Cesium.MaterialAppearance({ material: treeMat }),
-            asynchronous: true,
-          }),
-        );
-      }
+          modelMatrix: Cesium.Transforms.eastNorthUpToFixedFrame(
+            Cartesian3.fromDegrees(lon, lat, baseH + 4.2),
+          ),
+        }),
+      );
+    }
+    if (treeInstances.length) {
+      group.add(
+        new Cesium.Primitive({
+          geometryInstances: treeInstances,
+          appearance: new Cesium.MaterialAppearance({ material: treeMat }),
+          asynchronous: true,
+        }),
+      );
     }
 
     const lampBillboards = lampSpots.map(([lon, lat]) =>
       lamps.add({
         image: LAMP_DOT,
         imageId: 'gta-lamp',
-        position: Cartesian3.fromDegrees(lon, lat, 6.2),
+        position: Cartesian3.fromDegrees(lon, lat, baseH + 6.2),
         scale: 0.45,
-        show: (fullGta || hybridActive) && grade > 0.55,
+        show: fullGta && grade > 0.55,
       }),
     );
 
@@ -307,8 +304,6 @@ export function createGtaWorld({ widget, world, rig, mobile, draw, onStatus }) {
       group,
       lampBillboards,
       buildings: data.buildings?.length ?? 0,
-      hasBuildings: full,
-      data: full ? null : data,
     };
   }
 
@@ -329,19 +324,7 @@ export function createGtaWorld({ widget, world, rig, mobile, draw, onStatus }) {
 
   async function ensureBlock(lat, lon) {
     const key = `${lat.toFixed(2)},${lon.toFixed(2)}`;
-    const existing = blocks.get(key);
-    if (existing) {
-      if (fullGta && !existing.hasBuildings && existing.data) {
-        root.remove(existing.group);
-        for (const b of existing.lampBillboards) lamps.remove(b);
-        const rebuilt = buildBlockPrimitives(existing.data, { full: true });
-        root.add(rebuilt.group);
-        blocks.set(key, { lat, lon, ...rebuilt });
-        draw();
-      }
-      return;
-    }
-    if (inflight.has(key)) return;
+    if (blocks.has(key) || inflight.has(key)) return;
     inflight.add(key);
     try {
       let data = await readBlock(key);
@@ -354,14 +337,12 @@ export function createGtaWorld({ widget, world, rig, mobile, draw, onStatus }) {
         data = await res.json();
         void saveBlock(key, data);
       }
-      if ((!fullGta && !hybridActive) || blocks.has(key)) return;
-      const built = buildBlockPrimitives(data, { full: fullGta });
+      if (!fullGta || blocks.has(key)) return;
+      const built = buildBlockPrimitives(data, baseHeight);
       root.add(built.group);
       blocks.set(key, { lat, lon, ...built });
-      if (fullGta) {
-        const totalB = [...blocks.values()].reduce((s, b) => s + b.buildings, 0);
-        onStatus?.('on', totalB);
-      }
+      const totalB = [...blocks.values()].reduce((s, b) => s + b.buildings, 0);
+      onStatus?.('on', totalB);
       draw();
     } catch (error) {
       console.warn('[gta]', key, error?.message || error);
@@ -372,31 +353,17 @@ export function createGtaWorld({ widget, world, rig, mobile, draw, onStatus }) {
   }
 
   async function syncAround() {
-    if (document.hidden || rig.moving) return;
-    clearTimeout(hybridTimer);
+    if (document.hidden || rig.moving || !fullGta) return;
     const height = camera.positionCartographic.height;
-    // In hybrid mode, only load vector street lamps on desktop at dusk/night.
-    // Phones stay lean and never fetch background city blocks unless GTA is on.
-    hybridActive =
-      !mobile && !fullGta && height < AUTO_BLEND_BELOW && grade > 0.55;
-    const active = fullGta || hybridActive;
-    root.show = fullGta;
-    lamps.show = active && grade > 0.55;
-    if (!active) return;
-    if (fullGta && height > SHOW_BELOW) {
+    root.show = true;
+    lamps.show = grade > 0.55;
+    if (height > SHOW_BELOW) {
       if (!blocks.size) onStatus?.('closer');
       return;
     }
     const center = rig.looking();
     const lat0 = Math.round((center.lat * 180) / Math.PI / STEP) * STEP;
     const lon0 = Math.round((center.lon * 180) / Math.PI / STEP) * STEP;
-    if (!fullGta) {
-      // Stagger hybrid lamp fetch so road traffic loads first without Overpass 429.
-      hybridTimer = setTimeout(() => {
-        if (hybridActive) void ensureBlock(lat0, lon0);
-      }, 2200);
-      return;
-    }
     if (!blocks.size) onStatus?.('loading');
     await ensureBlock(lat0, lon0);
     const offsets = [
@@ -428,8 +395,11 @@ export function createGtaWorld({ widget, world, rig, mobile, draw, onStatus }) {
     isOn: () => fullGta,
     async set(on) {
       fullGta = Boolean(on);
+      if (fullGta && !blocks.size) {
+        baseHeight = Math.max(0, Math.round(rig.ground() || 0));
+      }
       root.show = fullGta;
-      lamps.show = (fullGta || hybridActive) && grade > 0.55;
+      lamps.show = fullGta && grade > 0.55;
       applyBaseGlobe(fullGta);
       if (!fullGta) {
         onStatus?.('off');
@@ -456,23 +426,20 @@ export function createGtaWorld({ widget, world, rig, mobile, draw, onStatus }) {
       grade = clamp(Number(nextGrade) || 0, 0, 2);
       for (const m of mats) m.uniforms.u_grade = grade;
       if (fullGta) applyBaseGlobe(true);
-      const showLamps = (fullGta || hybridActive) && grade > 0.55;
+      const showLamps = fullGta && grade > 0.55;
       lamps.show = showLamps;
       for (const entry of blocks.values())
         for (const b of entry.lampBillboards) b.show = showLamps;
-      if (!fullGta && grade > 0.55) void syncAround();
       draw();
     },
     stats() {
       return {
         on: fullGta,
-        hybrid: hybridActive,
         blocks: blocks.size,
         buildings: [...blocks.values()].reduce((s, b) => s + b.buildings, 0),
       };
     },
     destroy() {
-      clearTimeout(hybridTimer);
       scene.primitives.remove(root);
       scene.primitives.remove(lamps);
     },

@@ -12,6 +12,75 @@ export const PLATEAU_URL =
 
 const MB = 1024 * 1024;
 const HIGHLIGHT = Cesium.Color.fromCssColorString('#ffb347').withAlpha(0.88);
+const { clamp } = Cesium.Math;
+
+/**
+ * GTA-grade architectural shader for PLATEAU LOD2 buildings:
+ *  - Nudges crisp vertical facades +0.25 m outward along normals so they
+ *    cleanly encapsulate blobby Google photogrammetry without z-fighting.
+ *  - Grades daylight, golden sunset, and glowing cyberpunk night window grids
+ *    across real surveyed Japanese building heights.
+ */
+function createPlateauShader() {
+  const { UniformType } = Cesium;
+  return new Cesium.CustomShader({
+    uniforms: {
+      u_grade: { type: UniformType.FLOAT, value: 0 },
+      u_wet: { type: UniformType.FLOAT, value: 0 },
+    },
+    vertexShaderText: `
+      void vertexMain(VertexInput vsInput, inout czm_modelVertexOutput vsOutput) {
+        vec3 n = vsInput.attributes.normalMC;
+        if (length(n) > 0.1) {
+          vsOutput.positionMC += normalize(n) * 0.55;
+        }
+      }`,
+    fragmentShaderText: `
+      float hash21(vec2 p) {
+        p = fract(p * vec2(123.34, 456.21));
+        p += dot(p, p + 45.32);
+        return fract(p.x * p.y);
+      }
+      void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
+        vec3 posWC = fsInput.attributes.positionWC;
+        vec3 upWC = normalize(posWC);
+        vec3 nWC = normalize(czm_inverseViewRotation * normalize(fsInput.attributes.normalEC));
+        float isRoof = smoothstep(0.68, 0.9, abs(dot(nWC, upWC)));
+
+        // Subtle crisp architectural contrast in daylight.
+        float sunShade = 0.84 + 0.16 * max(0.0, dot(nWC, czm_sunDirectionWC));
+        vec3 dayCol = material.diffuse * sunShade;
+
+        if (u_grade > 0.01) {
+          float sunsetAmt = clamp(u_grade, 0.0, 1.0) * (1.0 - clamp(u_grade - 1.0, 0.0, 1.0));
+          float nightAmt = clamp(u_grade - 1.0, 0.0, 1.0);
+          vec3 sunsetCol = dayCol * vec3(1.18, 0.84, 0.62);
+
+          // Procedural lit window grid projected onto real surveyed floor heights.
+          float alt = length(posWC) - 6371000.0;
+          float horiz = dot(posWC, vec3(0.71, 0.54, 0.45));
+          float fy = fract(alt / 3.4);
+          float fx = fract(horiz / 2.5);
+          float rnd = hash21(floor(vec2(horiz / 2.5, alt / 3.4)));
+          float isGlass = step(0.18, fx) * step(fx, 0.84) * step(0.24, fy) * step(fy, 0.82);
+          float lit = step(0.48, rnd) * isGlass * (1.0 - isRoof);
+          vec3 glow = mix(vec3(1.0, 0.78, 0.42), vec3(0.56, 0.88, 1.0), step(0.8, rnd));
+          vec3 nightCol = mix(dayCol * vec3(0.14, 0.18, 0.28), glow * 1.1, lit);
+          nightCol = mix(nightCol, dayCol * vec3(0.1, 0.12, 0.18), isRoof);
+
+          vec3 graded = mix(dayCol, sunsetCol, sunsetAmt);
+          graded = mix(graded, nightCol, nightAmt);
+          if (u_wet > 0.01) {
+            graded = mix(graded, graded * vec3(0.86, 0.93, 1.06), u_wet * 0.4);
+          }
+          material.diffuse = graded;
+          material.emissive = glow * lit * nightAmt * 0.65;
+        } else {
+          material.diffuse = dayCol;
+        }
+      }`,
+  });
+}
 
 /** Extract clean, human-readable attributes from a PLATEAU 3D Tile feature. */
 export function readBuildingFeature(feature) {
@@ -54,11 +123,15 @@ export function readBuildingFeature(feature) {
 
 export function createPlateau({ widget, mobile, strong, draw, onStatus }) {
   const { scene } = widget;
+  const shader = createPlateauShader();
   let tileset = null;
   let enabled = false;
+  let autoActive = false;
   let loading = false;
   let highlighted = null;
   let savedColor = null;
+
+  const isVisible = () => enabled || autoActive;
 
   function clearHighlight() {
     if (highlighted && !highlighted.tileset?.isDestroyed?.()) {
@@ -87,8 +160,9 @@ export function createPlateau({ widget, mobile, strong, draw, onStatus }) {
         foveatedTimeDelay: 0,
       });
       next.enableCollision = false;
+      next.customShader = shader;
       if (next.environmentMapManager) next.environmentMapManager.enabled = false;
-      if (!enabled) {
+      if (!isVisible()) {
         next.destroy();
         return;
       }
@@ -104,10 +178,11 @@ export function createPlateau({ widget, mobile, strong, draw, onStatus }) {
   }
 
   return {
-    isOn: () => enabled,
+    isOn: () => enabled || autoActive,
     async set(on) {
       enabled = Boolean(on);
-      if (!enabled) {
+      if (!enabled) autoActive = false;
+      if (!isVisible()) {
         clearHighlight();
         if (tileset) tileset.show = false;
         onStatus?.('off');
@@ -122,9 +197,32 @@ export function createPlateau({ widget, mobile, strong, draw, onStatus }) {
       }
       await mount();
     },
+    /** Seamless fusion toggle (never overrides an explicit manual user choice). */
+    async setAuto(on) {
+      autoActive = Boolean(on);
+      if (!isVisible()) {
+        clearHighlight();
+        if (tileset) tileset.show = false;
+        if (!enabled) onStatus?.('off');
+        draw();
+        return;
+      }
+      if (tileset) {
+        tileset.show = true;
+        onStatus?.('on', 301);
+        draw();
+        return;
+      }
+      await mount();
+    },
+    setMood(grade, wet = 0) {
+      shader.setUniform('u_grade', clamp(Number(grade) || 0, 0, 2));
+      shader.setUniform('u_wet', clamp(Number(wet) || 0, 0, 1));
+      if (tileset && tileset.show) draw();
+    },
     /** Pick a PLATEAU building at screen coords, highlight it, and return metadata. */
     pick(position) {
-      if (!enabled || !tileset) return null;
+      if (!isVisible() || !tileset) return null;
       const picked = scene.pick(position);
       if (!(picked instanceof Cesium.Cesium3DTileFeature)) return null;
       if (picked.tileset !== tileset) return null;

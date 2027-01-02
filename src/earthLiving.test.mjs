@@ -27,6 +27,11 @@ import {
   gmstRadians,
 } from '../earth/src/cosmos.js';
 import { placesMap } from '../gateway/src/earth/tools.js';
+import {
+  inJapan,
+  shouldAutoPlateau,
+  shouldBlendStreets,
+} from '../earth/src/fusion.js';
 
 test('trainFromTrip keeps rail & GTFS bus legs, rejects walks, and decodes polylines', () => {
   const walk = trainFromTrip({
@@ -351,4 +356,54 @@ test('placesMap zooms right onto a single matched hotel instead of zooming out t
   assert.equal(map.lon, 137.6881);
   assert.equal(map.close, true);
   assert.ok(map.radiusKm <= 0.2);
+});
+
+test('seamless fusion activates PLATEAU in Japan and street blend worldwide with hysteresis and mobile safety', () => {
+  assert.equal(inJapan(35.6812, 139.7671), true);
+  assert.equal(inJapan(34.7038, 137.7347), true);
+  assert.equal(inJapan(40.7128, -74.006), false);
+
+  // Tokyo low altitude on desktop -> auto-blends PLATEAU LOD2.
+  assert.equal(
+    shouldAutoPlateau({ lat: 35.6812, lon: 139.7671, heightM: 900 }),
+    true,
+  );
+  // Hysteresis keeps PLATEAU active up to 2,250 m once enabled.
+  assert.equal(
+    shouldAutoPlateau({
+      lat: 35.6812,
+      lon: 139.7671,
+      heightM: 1950,
+      wasOn: true,
+    }),
+    true,
+  );
+  // Mobile, manual override, full GTA, or outside Japan never auto-load PLATEAU.
+  assert.equal(
+    shouldAutoPlateau({
+      lat: 35.6812,
+      lon: 139.7671,
+      heightM: 900,
+      mobile: true,
+    }),
+    false,
+  );
+  assert.equal(
+    shouldAutoPlateau({
+      lat: 35.6812,
+      lon: 139.7671,
+      heightM: 900,
+      manual: true,
+    }),
+    false,
+  );
+  assert.equal(
+    shouldAutoPlateau({ lat: 40.7128, lon: -74.006, heightM: 900 }),
+    false,
+  );
+
+  // Street polish blends worldwide on desktop, stays off on mobile or full GTA.
+  assert.equal(shouldBlendStreets({ heightM: 1200 }), true);
+  assert.equal(shouldBlendStreets({ heightM: 1200, mobile: true }), false);
+  assert.equal(shouldBlendStreets({ heightM: 1200, gtaFull: true }), false);
 });

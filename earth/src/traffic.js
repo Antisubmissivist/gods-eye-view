@@ -93,7 +93,15 @@ const TAIL_SPRITE = makeLightSprite(
   'rgba(255,40,30,0)',
 );
 
-export function createTraffic({ widget, rig, mobile, strong, draw, onStatus }) {
+export function createTraffic({
+  widget,
+  rig,
+  mobile,
+  strong,
+  draw,
+  onStatus,
+  onRoads,
+}) {
   const { scene, camera, canvas } = widget;
   const maxCars = mobile ? 75 : strong ? 340 : 190;
   const maxModels = mobile ? 10 : strong ? 44 : 24;
@@ -267,6 +275,7 @@ export function createTraffic({ widget, rig, mobile, strong, draw, onStatus }) {
       }
     }
     lastSort = 0;
+    onRoads?.(roads, ground);
     onStatus?.('on', cars.length);
     draw();
   }

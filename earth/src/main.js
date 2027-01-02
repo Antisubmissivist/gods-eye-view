@@ -62,6 +62,7 @@ let trains = null;
 let traffic = null;
 let gta = null;
 let plateau = null;
+let fusion = null;
 let splats = null;
 let roam = null;
 let atmosphere = null;
@@ -368,8 +369,12 @@ function setLayer(name, on) {
     }
     if (name === 'trains') trains?.set(on);
     if (name === 'traffic') traffic?.set(on);
-    if (name === 'plateau') void plateau?.set(on);
+    if (name === 'plateau') {
+      fusion?.setPlateauManual(true);
+      void plateau?.set(on);
+    }
     if (name === 'gta') {
+      fusion?.setGtaFull(on);
       trains?.setFlatGround(on);
       traffic?.setFlatGround(on);
       void gta?.set(on);
@@ -770,6 +775,7 @@ async function startGlobe() {
     { createTraffic },
     { createGtaWorld },
     { createPlateau },
+    { createFusion },
     { createSplats },
     { createRoam },
     { createAtmosphere },
@@ -780,6 +786,7 @@ async function startGlobe() {
     import('./traffic.js'),
     import('./gta.js'),
     import('./plateau.js'),
+    import('./fusion.js'),
     import('./splats.js'),
     import('./roam.js'),
     import('./atmosphere.js'),
@@ -790,17 +797,22 @@ async function startGlobe() {
     ...globe,
     onStatus: (state, count) => setStatus('trains', state, count),
   });
+  plateau = createPlateau({
+    ...globe,
+    onStatus: (state, count) => setStatus('plateau', state, count),
+  });
+  fusion = createFusion({
+    ...globe,
+    plateau,
+  });
   traffic = createTraffic({
     ...globe,
+    onRoads: (roads, ground) => fusion?.setRoads(roads, ground),
     onStatus: (state, count) => setStatus('traffic', state, count),
   });
   gta = createGtaWorld({
     ...globe,
     onStatus: (state, count) => setStatus('gta', state, count),
-  });
-  plateau = createPlateau({
-    ...globe,
-    onStatus: (state, count) => setStatus('plateau', state, count),
   });
   splats = createSplats({
     ...globe,
@@ -818,6 +830,8 @@ async function startGlobe() {
     globe,
     traffic,
     gta,
+    plateau,
+    fusion,
     canvas: $('sky-fx'),
   });
   // Google's street pictures may be shown only beside Google's own globe.
@@ -883,6 +897,7 @@ async function startGlobe() {
     traffic,
     gta,
     plateau,
+    fusion,
     splats,
     roam,
     atmosphere,

@@ -43,7 +43,15 @@ export function weatherKind(code) {
 
 export const MOODS = ['day', 'live', 'sunset', 'rainy_night'];
 
-export function createAtmosphere({ globe, traffic, gta, canvas, onChange }) {
+export function createAtmosphere({
+  globe,
+  traffic,
+  gta,
+  plateau,
+  fusion,
+  canvas,
+  onChange,
+}) {
   const ctx = canvas.getContext('2d');
   // Default to real local solar lighting and real-time Open-Meteo weather.
   let mode = 'live';
@@ -158,6 +166,8 @@ export function createAtmosphere({ globe, traffic, gta, canvas, onChange }) {
     const state = computeGrade();
     globe.world.setMood(state.grade, state.wet);
     globe.setMoodGrade?.(state.grade);
+    plateau?.setMood(state.grade, state.wet);
+    fusion?.setMood(state.grade);
     traffic?.setNight(Math.max(0, state.grade - 0.3) / 1.7);
     gta?.setMood(state.grade);
     precip = low
