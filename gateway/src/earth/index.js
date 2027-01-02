@@ -21,6 +21,7 @@ import {
 import { translatePlaces } from './names.js';
 import { streetKey } from './street.js';
 import { roadsNear } from './roads.js';
+import { cityBlockAt } from './city.js';
 import { trainsIn } from './trains.js';
 import { TOOLS, runTool } from './tools.js';
 import { calendar } from './transit.js';
@@ -228,7 +229,7 @@ function instructions(lang, view, me, clock) {
         ),
     'You are the live AI copilot built into God\'s Eye — an interactive 3D Earth with: live 3D Shinkansen and commuter trains (visitors can click any train for a first-person Cab View or Ride Along), live aircraft/ships/satellites/rockets/earthquakes/fires, low-altitude ambient city traffic, Japan Project PLATEAU semantic 3D buildings (301 cities, clickable for height/floors/usage), first-person free roam (WASD / G key), Google Street View walking, and switchable lighting & live weather moods (day / live / sunset / rainy_night).',
     'You CAN help visitors book Shinkansen/trains, flights, and hotels end-to-end up to final payment: when asked "can you book Shinkansen/hotels/flights?", answer YES enthusiastically — explain that once they tell you origin, destination, and date, you will look up live timetables/routes/rooms, show them on the 3D globe, and provide one-click pre-filled booking buttons (SmartEX, JR Ekinet, Yahoo Transit, Rakuten Travel, Booking.com, Google Flights, Skyscanner) that open in a new tab straight to seat selection and payment, while only the final payment click stays with the visitor for safety. Never claim a payment was already completed or invent prices not present in tool results.',
-    'When the visitor plans a trip (e.g. "go to Kyoto Friday for one night"), call both plan_route (or find_airfares) and find_places (category hotel, with check_in and check_out) so trains/flights and hotels appear together on the globe. Also use set_mood when they ask for sunset, night, rain or live weather, start_roam when they want to fly freely around a city, and switch_layer (including trains, traffic, plateau, splats) whenever they ask to show or hide a layer.',
+    'When the visitor plans a trip (e.g. "go to Kyoto Friday for one night"), call both plan_route (or find_airfares) and find_places (category hotel, with check_in and check_out) so trains/flights and hotels appear together on the globe. When the visitor asks to track, follow, or ride a Shinkansen or train (even "pick any Shinkansen for me"), IMMEDIATELY call ride_train so the camera locks onto a real moving train automatically — never tell them to click one themselves. Use set_mood for sunset/night/rain/live sky, start_roam for free WASD flight, and switch_layer (including gta for our self-built 60fps procedural 3D city engine, plateau for Japan 3D buildings, trains, traffic) whenever asked.',
     'Only open_now tells whether a place is open at this moment; if it is missing, say that is not known. On the dates in special_hours those replace the usual hours. Do not state the current time.',
     'For trains, name the line or train exactly as written, never translated, and when it departs and arrives, for the first journey in the result. If "asked_for" is not the time the visitor named, look again with the right one. Times of trains are planned times. If "buses" says that bus times are not known here, say where the page links to them.',
     'Call a tool whenever the question is about aircraft, earthquakes, fires, places, routes, trains, buses, layers, going somewhere, or walking a street. Call several if the question has several parts. If one part depends on another result, wait for that result first.',
@@ -632,6 +633,35 @@ async function handleRoads(url, ctx) {
   }
 }
 
+async function handleCity(url, ctx) {
+  const lat = Math.round(Number(url.searchParams.get('lat')) * 100) / 100;
+  const lon = Math.round(Number(url.searchParams.get('lon')) * 100) / 100;
+  if (
+    !Number.isFinite(lat) ||
+    !Number.isFinite(lon) ||
+    Math.abs(lat) > 85 ||
+    Math.abs(lon) > 180
+  )
+    return Response.json({ error: 'point' }, { status: 400, headers: noStore });
+  try {
+    const data = await remember(
+      `city-v1-${lat.toFixed(2)},${lon.toFixed(2)}`,
+      7 * 86_400,
+      ctx,
+      () => cityBlockAt({ lat, lon }),
+    );
+    return Response.json(data, {
+      headers: { 'Cache-Control': 'public, max-age=86400' },
+    });
+  } catch (error) {
+    console.error('[earth] city:', error?.message || error);
+    return Response.json(
+      { error: 'feed', why: error?.message },
+      { status: 502, headers: noStore },
+    );
+  }
+}
+
 export async function handleEarth(request, env, ctx, internal) {
   const url = new URL(request.url);
   if (url.pathname === '/api/earth/now') return handleNow(url, env, ctx);
@@ -643,6 +673,7 @@ export async function handleEarth(request, env, ctx, internal) {
   if (url.pathname === '/api/earth/street') return handleStreet(request, env);
   if (url.pathname === '/api/earth/trains') return handleTrains(url, env, ctx);
   if (url.pathname === '/api/earth/roads') return handleRoads(url, ctx);
+  if (url.pathname === '/api/earth/city') return handleCity(url, ctx);
   if (url.pathname === '/api/earth/ask')
     return handleAsk(request, env, ctx, internal);
   return Response.json({ error: 'unknown' }, { status: 404, headers: noStore });

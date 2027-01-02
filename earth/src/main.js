@@ -60,6 +60,7 @@ let markers = null;
 let actors = null;
 let trains = null;
 let traffic = null;
+let gta = null;
 let plateau = null;
 let splats = null;
 let roam = null;
@@ -73,10 +74,10 @@ let focusQuake = null;
 let noticeTimer;
 const base = {
   flights: true,
+  gta: false,
   trains: true,
   traffic: true,
   plateau: false,
-  splats: false,
   quakes: true,
   fires: true,
 };
@@ -330,7 +331,12 @@ function setLayer(name, on) {
     if (name === 'trains') trains?.set(on);
     if (name === 'traffic') traffic?.set(on);
     if (name === 'plateau') void plateau?.set(on);
-    if (name === 'splats') splats?.set(on);
+    if (name === 'gta') {
+      $('gta').setAttribute('aria-pressed', String(on));
+      trains?.setFlatGround(on);
+      traffic?.setFlatGround(on);
+      void gta?.set(on);
+    }
   } else void sights.set(name, on);
   column.updateLayer(name);
 }
@@ -386,6 +392,12 @@ function showFound({ facts, map }) {
   if (map.roam) {
     layout.fold();
     void globe.goTo(map).then(() => roam?.enter());
+    return;
+  }
+  if (map.rideTrain) {
+    const { id, cab, train } = map.rideTrain;
+    if (train) trains?.inject(train);
+    void ride(id, { cab: Boolean(cab) });
     return;
   }
   const label = column.labelFor(facts, 0);
@@ -606,6 +618,10 @@ $('roam').onclick = () => {
 $('mood').onclick = () => {
   atmosphere?.cycle();
 };
+$('gta').onclick = () => {
+  if (!gta) return;
+  setLayer('gta', !base.gta);
+};
 $('walk').onclick = () => void walk();
 addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
@@ -705,6 +721,7 @@ async function startGlobe() {
     { createActors },
     { createTrains },
     { createTraffic },
+    { createGtaWorld },
     { createPlateau },
     { createSplats },
     { createRoam },
@@ -715,6 +732,7 @@ async function startGlobe() {
     import('./actors.js'),
     import('./trains.js'),
     import('./traffic.js'),
+    import('./gta.js'),
     import('./plateau.js'),
     import('./splats.js'),
     import('./roam.js'),
@@ -739,13 +757,16 @@ async function startGlobe() {
     ...globe,
     onStatus: (state, count) => setStatus('traffic', state, count),
   });
+  gta = createGtaWorld({
+    ...globe,
+    onStatus: (state, count) => setStatus('gta', state, count),
+  });
   plateau = createPlateau({
     ...globe,
     onStatus: (state, count) => setStatus('plateau', state, count),
   });
   splats = createSplats({
     ...globe,
-    onStatus: (state, count) => setStatus('splats', state, count),
   });
   roam = createRoam({
     ...globe,
@@ -759,6 +780,7 @@ async function startGlobe() {
   atmosphere = createAtmosphere({
     globe,
     traffic,
+    gta,
     canvas: $('sky-fx'),
     onChange({ mode, weather }) {
       const temp =
@@ -832,6 +854,7 @@ async function startGlobe() {
     actors,
     trains,
     traffic,
+    gta,
     plateau,
     splats,
     roam,

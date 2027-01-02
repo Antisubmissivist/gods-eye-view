@@ -157,7 +157,7 @@ export function createRig({ widget, world, still }) {
 
   function groundAt(lat, lon) {
     const { tileset } = world;
-    if (!tileset) return 0;
+    if (!tileset || !tileset.show) return 0;
     // Heights are only given while this is on, and it is costly to leave on.
     tileset.enableCollision = true;
     const height = tileset.getHeight(new Cartographic(lon, lat), scene);

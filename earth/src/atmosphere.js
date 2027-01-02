@@ -43,7 +43,7 @@ export function weatherKind(code) {
 
 export const MOODS = ['day', 'live', 'sunset', 'rainy_night'];
 
-export function createAtmosphere({ globe, traffic, canvas, onChange }) {
+export function createAtmosphere({ globe, traffic, gta, canvas, onChange }) {
   const ctx = canvas.getContext('2d');
   let mode = 'day';
   let local = null;
@@ -154,6 +154,7 @@ export function createAtmosphere({ globe, traffic, canvas, onChange }) {
     const state = computeGrade();
     globe.world.setMood(state.grade, state.wet);
     traffic?.setNight(Math.max(0, state.grade - 0.3) / 1.7);
+    gta?.setMood(state.grade);
     precip = low
       ? { rain: state.rain, snow: state.snow }
       : { rain: 0, snow: 0 };

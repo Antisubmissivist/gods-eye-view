@@ -554,7 +554,7 @@ footer {
 }
 /* On the street only its own picture, its credits and the way out are left. */
 .street[data-front] ~ :is(.controls, .credits),
-.street[data-front] ~ .corner :is(.layers, .mood),
+.street[data-front] ~ .corner :is(.layers, .mood, .gta-btn),
 :has(> .street[data-front]) > .pin {
   display: none;
 }
@@ -623,6 +623,7 @@ footer {
   border-color: var(--ink-3);
 }
 .corner button.mood[data-active='true'],
+.corner button.gta-btn[aria-pressed='true'],
 .controls button[aria-pressed='true'] {
   color: var(--amber);
   border-color: var(--amber);

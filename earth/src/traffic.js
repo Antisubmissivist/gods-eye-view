@@ -100,6 +100,7 @@ export function createTraffic({ widget, rig, strong, draw, onStatus }) {
   const lights = scene.primitives.add(new Cesium.BillboardCollection());
   const loading = new Set();
   let enabled = true;
+  let flatGround = false;
   let nightBoost = 0;
   let cars = [];
   let fetchedAt = null;
@@ -121,7 +122,8 @@ export function createTraffic({ widget, rig, strong, draw, onStatus }) {
   }
 
   function poseCar(car) {
-    const pos = Cartesian3.fromDegrees(car.lon, car.lat, ground + 1.8);
+    const base = flatGround ? 0.45 : ground + 1.8;
+    const pos = Cartesian3.fromDegrees(car.lon, car.lat, base);
     car.model.modelMatrix = Cesium.Transforms.headingPitchRollToFixedFrame(
       pos,
       new HeadingPitchRoll(toRadians(car.heading + 180), 0, 0),
@@ -320,7 +322,7 @@ export function createTraffic({ widget, rig, strong, draw, onStatus }) {
       car.billboard.position = Cartesian3.fromDegrees(
         p.lon,
         p.lat,
-        ground + 4.0,
+        flatGround ? 1.8 : ground + 4.0,
       );
       car.billboard.scale = baseScale * (car.isTail ? 0.9 : 1.05) * glow;
       if (car.model) {
@@ -351,6 +353,9 @@ export function createTraffic({ widget, rig, strong, draw, onStatus }) {
       }
     },
     isOn: () => enabled,
+    setFlatGround(on) {
+      flatGround = Boolean(on);
+    },
     setNight(amount) {
       nightBoost = clamp(Number(amount) || 0, 0, 1);
     },

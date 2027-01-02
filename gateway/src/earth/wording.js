@@ -94,6 +94,8 @@ const PHRASES = {
     mood: (f) => `Switched the sky and lighting to ${f.mood}.`,
     roam: (f) =>
       `Entering free-roam mode at ${f.name}. Use WASD to move, Q/E to climb or descend, Shift to boost, and drag to look around.`,
+    ride_train: (f) =>
+      `Tracking ${f.name}${f.from && f.to ? ` (${f.from} → ${f.to})` : ''} in ${f.cab ? 'cab view' : 'chase view'}.`,
     place: (f) => `This is ${f.name ?? 'the place you asked for'}.`,
     street: (f) =>
       `Landing on the street at ${f.name}. Drag to look around, press the arrows to walk.`,
@@ -140,6 +142,8 @@ const PHRASES = {
     mood: (f) => `已切换光影与天气模式。`,
     roam: (f) =>
       `正在进入 ${f.name} 的自由穿行模式。WASD 移动，Q/E 升降，Shift 加速，拖曳环顾四周。`,
+    ride_train: (f) =>
+      `已自动锁定 ${f.name}${f.from && f.to ? `（${f.from} → ${f.to}）` : ''}，正在进入${f.cab ? '驾驶室视角' : '跟车追踪'}。`,
     place: (f) => `这里是${f.name ?? '你要找的地方'}。`,
     street: (f) => `正在落到 ${f.name} 的街上。拖动看四周，按方向键往前走。`,
     failed: '这个数据来源现在没有回应，请稍后再试。',
@@ -185,6 +189,8 @@ const PHRASES = {
     mood: () => '光と天気モードを切り替えました。',
     roam: (f) =>
       `${f.name} で自由飛行モードに入ります。WASD で移動、Q/E で上下、Shift で加速、ドラッグで見回せます。`,
+    ride_train: (f) =>
+      `${f.name}${f.from && f.to ? `（${f.from} → ${f.to}）` : ''} を自動追跡しています。`,
     place: (f) => `${f.name ?? 'お探しの場所'}です。`,
     street: (f) =>
       `${f.name} の路上に降ります。ドラッグで見回し、矢印キーで歩けます。`,

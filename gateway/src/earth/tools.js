@@ -27,6 +27,7 @@ import {
   searchDuffelFlights,
   searchRakutenHotels,
 } from './travel.js';
+import { trainsIn } from './trains.js';
 import { streetNear } from './street.js';
 import zoneAt from '@photostructure/tz-lookup';
 
@@ -203,8 +204,8 @@ TOOLS.push(
           'ships',
           'trains',
           'traffic',
+          'gta',
           'plateau',
-          'splats',
           'transit',
           'bikes',
           'cameras',
@@ -237,6 +238,23 @@ TOOLS.push(
     'Enter low-altitude first-person free roam mode (WASD flight / street cruising) at a place, or right where the visitor is looking.',
     {
       place: PLACE,
+    },
+    ['place'],
+  ),
+  tool(
+    'ride_train',
+    'Automatically pick an active moving Shinkansen or train near a place and immediately lock the camera onto it (chase view or first-person Cab View). Use whenever the visitor asks to track, follow, or ride a Shinkansen or train — never make them click manually.',
+    {
+      place: PLACE,
+      kind: choice(
+        ['shinkansen', 'any'],
+        'shinkansen to prefer bullet trains, any for any moving rail train.',
+      ),
+      cab: {
+        type: 'boolean',
+        description:
+          'true to sit inside the front driver cab view, false for third-person chase view.',
+      },
     },
     ['place'],
   ),
@@ -986,6 +1004,58 @@ async function startRoam(args, context) {
   };
 }
 
+async function rideTrain(args, context) {
+  const area =
+    (await resolveArea(args, context, { cityKm: 40, maxKm: 120 }).catch(
+      () => null,
+    )) ?? { lat: 35.6812, lon: 139.7671, name: 'Tokyo' };
+  const box = {
+    south: area.lat - 0.35,
+    west: area.lon - 0.45,
+    north: area.lat + 0.35,
+    east: area.lon + 0.45,
+  };
+  const feed = await trainsIn(box, context.env);
+  const now = Date.now();
+  const moving = (feed.trains ?? []).filter(
+    (t) =>
+      t.legs?.some((l) => l.dep <= now && now <= l.arr) ||
+      (t.dep <= now && now <= t.arr),
+  );
+  const wantBullet = args.kind !== 'any';
+  const picked =
+    (wantBullet && moving.find((t) => t.kind === 'shinkansen')) ||
+    moving[0] ||
+    (wantBullet && feed.trains?.find((t) => t.kind === 'shinkansen')) ||
+    feed.trains?.[0];
+  if (!picked)
+    throw new NotFound(
+      `No active trains were found near ${area.name ?? args.place} right now.`,
+    );
+  const cab = args.cab === true;
+  return {
+    source: 'transit',
+    at: feed.at ?? now,
+    facts: {
+      kind: 'ride_train',
+      name: picked.name,
+      train_kind: picked.kind,
+      from: picked.from,
+      to: picked.to,
+      cab,
+      note: 'The page has automatically locked the camera onto this live train. Tell the visitor which train they are riding and between which stations.',
+    },
+    map: {
+      layer: 'trains',
+      lat: picked.path[0][1],
+      lon: picked.path[0][0],
+      radiusKm: 0.4,
+      focus: null,
+      rideTrain: { id: picked.id, cab, train: picked },
+    },
+  };
+}
+
 const RUN = {
   find_places: findPlaces,
   find_airfares: findAirfares,
@@ -994,6 +1064,7 @@ const RUN = {
   switch_layer: switchLayer,
   set_mood: setMood,
   start_roam: startRoam,
+  ride_train: rideTrain,
   find_flights: findFlights,
   find_earthquakes: findEarthquakes,
   find_fires: findFires,

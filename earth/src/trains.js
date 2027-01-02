@@ -107,6 +107,7 @@ export function createTrains({ widget, rig, strong, draw, onStatus }) {
   const items = new Map();
   const loading = new Set();
   let enabled = true;
+  let flatGround = false;
   let chosen = null;
   let ground = 0;
   let lastFetch = 0;
@@ -274,8 +275,8 @@ export function createTrains({ widget, rig, strong, draw, onStatus }) {
   function place(entry, now) {
     const pos = positionAlong(entry.train, now);
     if (!pos) return false;
-    const floor = entry.floor ?? ground;
-    const height = floor + 2.6;
+    const floor = flatGround ? 0 : (entry.floor ?? ground);
+    const height = flatGround ? 0.75 : floor + 2.6;
     entry.facing = pos.heading;
     entry.spot = {
       lat: pos.lat,
@@ -399,6 +400,23 @@ export function createTrains({ widget, rig, strong, draw, onStatus }) {
 
   return {
     refresh,
+    inject(train, at = Date.now()) {
+      if (!train?.id) return null;
+      enabled = true;
+      ingest([train], at);
+      const entry = items.get(train.id);
+      if (entry) {
+        place(entry, Date.now());
+        chosen = train.id;
+        lastSort = 0;
+        cast();
+        draw();
+      }
+      return this.find(train.id);
+    },
+    setFlatGround(on) {
+      flatGround = Boolean(on);
+    },
     set(on) {
       enabled = Boolean(on);
       if (!enabled) {

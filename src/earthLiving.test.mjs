@@ -8,6 +8,7 @@ import { roamSpeed } from '../earth/src/roam.js';
 import { sunElevation, weatherKind } from '../earth/src/atmosphere.js';
 import { readBuildingFeature } from '../earth/src/plateau.js';
 import { safeSplatUrl } from '../earth/src/splats.js';
+import { cityFromOverpass, parseBuilding } from '../gateway/src/earth/city.js';
 import {
   safeBookingUrl,
   shinkansenPortal,
@@ -173,4 +174,54 @@ test('PLATEAU building parser, 3DGS URL guard, and online booking helpers work c
   });
   assert.ok(yUrl.includes('y=2027'));
   assert.ok(yUrl.includes('hh=09'));
+});
+
+test('cityFromOverpass extracts buildings, roads, rails, water, parks, and trees', () => {
+  const b = parseBuilding({
+    type: 'way',
+    tags: { building: 'office', 'building:levels': '20' },
+    geometry: [
+      { lat: 35.68, lon: 139.76 },
+      { lat: 35.68, lon: 139.7604 },
+      { lat: 35.6804, lon: 139.7604 },
+      { lat: 35.6804, lon: 139.76 },
+    ],
+  });
+  assert.equal(b.k, 2);
+  assert.equal(b.h, 70);
+
+  const city = cityFromOverpass([
+    {
+      type: 'way',
+      tags: { building: 'yes', height: '45 m' },
+      geometry: [
+        { lat: 35.68, lon: 139.76 },
+        { lat: 35.68, lon: 139.7603 },
+        { lat: 35.6803, lon: 139.7603 },
+        { lat: 35.6803, lon: 139.76 },
+      ],
+    },
+    {
+      type: 'way',
+      tags: { highway: 'primary' },
+      geometry: [
+        { lat: 35.68, lon: 139.76 },
+        { lat: 35.685, lon: 139.76 },
+      ],
+    },
+    {
+      type: 'way',
+      tags: { railway: 'rail' },
+      geometry: [
+        { lat: 35.68, lon: 139.761 },
+        { lat: 35.685, lon: 139.761 },
+      ],
+    },
+    { type: 'node', lat: 35.681, lon: 139.762, tags: { natural: 'tree' } },
+  ]);
+  assert.equal(city.buildings.length, 1);
+  assert.equal(city.buildings[0].h, 45);
+  assert.equal(city.roads.length, 1);
+  assert.equal(city.rails.length, 1);
+  assert.equal(city.trees.length, 1);
 });
