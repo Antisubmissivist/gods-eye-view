@@ -644,6 +644,10 @@ footer {
 .controls button:hover {
   border-color: var(--ink-3);
 }
+#north .needle {
+  fill: var(--amber);
+  stroke: var(--amber);
+}
 .notice {
   position: absolute;
   left: 50%;

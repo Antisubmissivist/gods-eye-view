@@ -11,7 +11,7 @@ import { LANDED, createPath, nearGround } from './path.js';
 
 const { Cartesian3, Cartographic, Matrix3, Matrix4, Quaternion } = Cesium;
 const LOOK_AHEAD_SECONDS = 1.3;
-/** Above this height a right drag slides the planet; below, the ground. */
+/** Above this height a right drag slides the planet; below, it turns the map. */
 const PLANET_HEIGHT = 3_000_000;
 /** How wide the camera sees along the longer side of the screen. */
 export const AIR_ANGLE = Cesium.Math.toRadians(60);
@@ -21,6 +21,11 @@ const SEABED = -500;
 const EYE = 2.5;
 /** A flight to or from the street looks down this steeply until it is low. */
 const DIVE = Cesium.Math.toRadians(-62);
+/** Turning by hand: radians for a pixel, and the flattest view allowed. */
+const TURN = 0.006;
+const FLATTEST = Cesium.Math.toRadians(-10);
+/** A right drag either turns or tilts, decided after this many pixels. */
+const DECIDE = 5;
 const { clamp, lerp } = Cesium.Math;
 const smooth = (x) => {
   const t = clamp(x, 0, 1);
@@ -76,9 +81,19 @@ export function createRig({ widget, world, still }) {
   const controller = scene.screenSpaceCameraController;
   const { CameraEventType } = Cesium;
   controller.inertiaZoom = 0;
+  // The right button is ours, with or without a key held down.
+  controller.tiltEventTypes = [
+    CameraEventType.MIDDLE_DRAG,
+    CameraEventType.PINCH,
+    {
+      eventType: CameraEventType.LEFT_DRAG,
+      modifier: Cesium.KeyboardEventModifier.CTRL,
+    },
+  ];
   controller.zoomEventTypes = [CameraEventType.WHEEL, CameraEventType.PINCH];
   let flight = null;
   let chase = null;
+  let orbit = null;
   let ripple = false;
   const began = performance.now();
   let wheel = 0;
@@ -167,13 +182,17 @@ export function createRig({ widget, world, still }) {
   }
 
   /** The ground in the middle of the screen; hills move it from the sea level. */
-  function aimed() {
+  function pierce() {
     const { tileset } = world;
-    if (!tileset?.pick) return null;
     const middle = { x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 };
+    if (!tileset?.pick) return camera.pickEllipsoid(middle) ?? null;
     tileset.enableCollision = true;
     const hit = tileset.pick(camera.getPickRay(middle), scene);
     tileset.enableCollision = false;
+    return hit ?? null;
+  }
+  function aimed() {
+    const hit = pierce();
     if (!hit) return null;
     const { latitude: lat, longitude: lon } = Cartographic.fromCartesian(hit);
     return { lat, lon };
@@ -272,6 +291,7 @@ export function createRig({ widget, world, still }) {
    */
   function flyTo(target, { seconds, live } = {}) {
     chase = null;
+    orbit = null;
     wheel = 0;
     camera.cancelFlight();
     const from = looking();
@@ -488,6 +508,7 @@ export function createRig({ widget, world, still }) {
     event.preventDefault();
     event.stopPropagation();
     flight?.end(false);
+    orbit = null;
     if (chase) {
       chase.aim = clamp(chase.aim * 1.0015 ** event.deltaY, 60, 40_000);
       return scene.requestRender();
@@ -532,7 +553,80 @@ export function createRig({ widget, world, still }) {
     });
   }
 
-  /* ---- right drag: slide the planet, or the ground when close ---- */
+  /* ---- right drag: slide the planet; close to the ground, turn the map ---- */
+
+  /** Hold on to the ground in the middle; `yaw` and `tilt` are still to do. */
+  function startOrbit() {
+    const spot = pierce();
+    // Looking at the sky there is nothing to go around, so turn on the spot.
+    const pivot = spot ?? Cartesian3.clone(camera.positionWC);
+    const up = Cesium.Ellipsoid.WGS84.geodeticSurfaceNormal(
+      pivot,
+      new Cartesian3(),
+    );
+    orbit = { pivot, up, yaw: 0, tilt: 0, soft: 16 };
+  }
+
+  function advanceOrbit(o, dt) {
+    const share = 1 - Math.exp(-dt * o.soft);
+    const steepness = Math.asin(
+      clamp(Cartesian3.dot(camera.directionWC, o.up), -1, 1),
+    );
+    const yaw = o.yaw * share;
+    const tilt =
+      clamp(
+        steepness + o.tilt * share,
+        -Cesium.Math.PI_OVER_TWO + 1e-3,
+        Math.max(FLATTEST, steepness),
+      ) - steepness;
+    o.yaw -= yaw;
+    o.tilt -= o.tilt * share;
+    // One stiff turn of place, direction and up: nothing can jump.
+    const turn = Matrix3.fromQuaternion(
+      Quaternion.multiply(
+        // Seen from above, a growing heading runs clockwise.
+        Quaternion.fromAxisAngle(o.up, -yaw),
+        Quaternion.fromAxisAngle(camera.rightWC, tilt),
+        new Quaternion(),
+      ),
+    );
+    const turned = (v) => Matrix3.multiplyByVector(turn, v, new Cartesian3());
+    const arm = Cartesian3.subtract(
+      camera.positionWC,
+      o.pivot,
+      new Cartesian3(),
+    );
+    camera.setView({
+      destination: Cartesian3.add(o.pivot, turned(arm), new Cartesian3()),
+      orientation: {
+        direction: turned(camera.directionWC),
+        up: turned(camera.upWC),
+      },
+    });
+    if (!drag && Math.abs(o.yaw) + Math.abs(o.tilt) < 1e-4) orbit = null;
+  }
+
+  /** Which way is up on the screen, by the compass of the spot looked at. */
+  function headingAt(up) {
+    const east = Cartesian3.normalize(
+      Cartesian3.cross(Cartesian3.UNIT_Z, up, new Cartesian3()),
+      new Cartesian3(),
+    );
+    const north = Cartesian3.cross(up, east, new Cartesian3());
+    // Straight down, only the top of the screen still points somewhere.
+    const steep = Math.abs(Cartesian3.dot(camera.directionWC, up)) > 0.999;
+    const way = steep ? camera.upWC : camera.directionWC;
+    return Math.atan2(Cartesian3.dot(way, east), Cartesian3.dot(way, north));
+  }
+
+  /** Turn the map back until north is at the top. */
+  function faceNorth() {
+    if (flight || chase || street) return;
+    startOrbit();
+    orbit.yaw = -headingAt(orbit.up);
+    orbit.soft = 7;
+    scene.requestRender();
+  }
 
   let drag = null;
   const perPixel = (depth) =>
@@ -540,32 +634,20 @@ export function createRig({ widget, world, still }) {
   const onDown = (event) => {
     flight?.end(false);
     wheel = 0;
+    orbit = null;
     controller.enableRotate = controller.enableTilt = !chase;
-    if (chase) {
-      if (event.button === 2) chase = null;
-      else {
-        drag = { around: true, x: event.clientX, y: event.clientY };
-        return;
-      }
-    }
+    const at = { x: event.clientX, y: event.clientY };
+    if (chase) return void (drag = { around: true, ...at });
     if (event.button !== 2) return;
     event.preventDefault();
     canvas.setPointerCapture(event.pointerId);
-    const planet = camera.positionCartographic.height > PLANET_HEIGHT;
-    const box = canvas.getBoundingClientRect();
-    const at = { x: event.clientX - box.x, y: event.clientY - box.y };
-    const hit = planet ? null : camera.pickEllipsoid(at);
-    const reach = Cartesian3.subtract(
-      hit ?? Cartesian3.ZERO,
-      camera.positionWC,
-      new Cartesian3(),
-    );
-    drag = {
-      planet,
-      x: event.clientX,
-      y: event.clientY,
-      depth: Cartesian3.dot(reach, camera.directionWC),
-    };
+    if (camera.positionCartographic.height > PLANET_HEIGHT) {
+      const depth = -Cartesian3.dot(camera.positionWC, camera.directionWC);
+      drag = { planet: true, depth, ...at };
+      return;
+    }
+    startOrbit();
+    drag = { from: at, ...at };
   };
   const onMove = (event) => {
     if (!drag) return;
@@ -575,13 +657,24 @@ export function createRig({ widget, world, still }) {
     drag.y = event.clientY;
     if (drag.around) {
       if (!chase) return void (drag = null);
-      chase.turn += dx * 0.006;
+      chase.turn += dx * TURN;
       chase.tilt = clamp(chase.tilt - dy * 0.25, -85, -3);
       return scene.requestRender();
     }
-    const size = perPixel(drag.depth);
-    if (drag.planet) slidePlanet(dx * size, dy * size);
-    else slideGround(dx * size, dy * size);
+    if (drag.planet) {
+      const size = perPixel(drag.depth);
+      slidePlanet(dx * size, dy * size);
+      return scene.requestRender();
+    }
+    if (!orbit) return;
+    if (!drag.way) {
+      const across = Math.abs(event.clientX - drag.from.x);
+      const along = Math.abs(event.clientY - drag.from.y);
+      if (Math.max(across, along) < DECIDE) return;
+      drag.way = across >= along ? 'turn' : 'tilt';
+    }
+    if (drag.way === 'turn') orbit.yaw += dx * TURN;
+    else orbit.tilt -= dy * TURN * 0.7;
     scene.requestRender();
   };
   const onUp = (event) => {
@@ -601,37 +694,6 @@ export function createRig({ widget, world, still }) {
     if (off > camera.frustum.fovy * 0.5) camera.position = before;
   }
 
-  function slideGround(x, y) {
-    const out = Cartesian3.normalize(camera.position, new Cartesian3());
-    const flat = (v) =>
-      Cartesian3.normalize(
-        Cartesian3.subtract(
-          v,
-          Cartesian3.multiplyByScalar(
-            out,
-            Cartesian3.dot(v, out),
-            new Cartesian3(),
-          ),
-          new Cartesian3(),
-        ),
-        new Cartesian3(),
-      );
-    const ahead = flat(camera.up);
-    const steep = Math.max(
-      0.3,
-      Math.abs(Cartesian3.dot(camera.direction, out)),
-    );
-    const move = Cartesian3.add(
-      Cartesian3.multiplyByScalar(flat(camera.right), -x, new Cartesian3()),
-      Cartesian3.multiplyByScalar(ahead, y / steep, new Cartesian3()),
-      new Cartesian3(),
-    );
-    const far = Cartesian3.magnitude(move);
-    if (!far) return;
-    const axis = Cartesian3.cross(move, out, new Cartesian3());
-    camera.rotate(axis, far / Cartesian3.magnitude(camera.position));
-  }
-
   const noMenu = (event) => event.preventDefault();
   container.addEventListener('contextmenu', noMenu);
   canvas.addEventListener('pointerdown', onDown);
@@ -649,6 +711,7 @@ export function createRig({ widget, world, still }) {
     if (flight) advanceFlight(flight, dt);
     else if (chase) advanceChase(chase, dt);
     else if (wheel) advanceWheel(dt);
+    else if (orbit) advanceOrbit(orbit, dt);
     else if (!ripple) return;
     if (ripple || flight || wheel)
       world.setView(looking().range, (now - began) / 1000);
@@ -683,6 +746,7 @@ export function createRig({ widget, world, still }) {
     flyTo,
     follow,
     rescale,
+    faceNorth,
     stand,
     /** Hear how much of the view belongs to the street, for every picture. */
     watchStreet(listener) {

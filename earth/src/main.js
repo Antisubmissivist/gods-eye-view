@@ -525,6 +525,16 @@ if (Speech) {
 
 /* ---- controls ---- */
 
+/** A compass, only while north is not at the top. */
+function showNorth() {
+  const off = (globe.scene.camera.heading * 180) / Math.PI;
+  const straight = Math.min(off, 360 - off) < 1 || globe.rig.chasing;
+  if ($('north').hidden !== straight) $('north').hidden = straight;
+  if (!straight)
+    $('north').firstElementChild.style.rotate = `${-off.toFixed(1)}deg`;
+}
+
+$('north').onclick = () => globe?.rig.faceNorth();
 $('layers').onclick = () =>
   layout.showing('layers') ? layout.fold() : column.showLayers();
 $('me').onclick = () => void goToMe();
@@ -627,6 +637,7 @@ async function startGlobe() {
   sights = createSights({ globe, actors, lang, onStatus: setStatus });
   globe.scene.postRender.addEventListener(() => {
     placePin();
+    showNorth();
     const riding =
       globe.rig.chasing || Boolean(actors.rocket.flying || street?.at);
     if ($('leave').hidden === riding) $('leave').hidden = !riding;
