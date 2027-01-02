@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { decodeTrack, trainFromTrip } from '../gateway/src/earth/trains.js';
+import {
+  decodeTrack,
+  simplifyTrack,
+  trainFromTrip,
+  trimActiveLeg,
+} from '../gateway/src/earth/trains.js';
 import { roadsFromOverpass } from '../gateway/src/earth/roads.js';
 import { measureTrack, positionAlong } from '../earth/src/trains.js';
 import { buildRoad, sampleRoad } from '../earth/src/traffic.js';
@@ -15,15 +20,26 @@ import {
   yahooTransitLink,
 } from '../earth/src/bridge.js';
 
-test('trainFromTrip keeps rail legs, rejects buses/walks, and decodes polylines', () => {
-  const bus = trainFromTrip({
-    mode: 'BUS',
+test('trainFromTrip keeps rail & GTFS bus legs, rejects walks, and decodes polylines', () => {
+  const walk = trainFromTrip({
+    mode: 'WALK',
     from: { lat: 35.68, lon: 139.76, name: 'A' },
     to: { lat: 35.7, lon: 139.77, name: 'B' },
     departure: '2027-01-02T03:40:00Z',
     arrival: '2027-01-02T03:50:00Z',
   });
-  assert.equal(bus, null);
+  assert.equal(walk, null);
+
+  const bus = trainFromTrip({
+    mode: 'BUS',
+    trips: [{ tripId: 'b1', routeShortName: '都01' }],
+    from: { lat: 35.68, lon: 139.76, name: 'A' },
+    to: { lat: 35.7, lon: 139.77, name: 'B' },
+    departure: '2027-01-02T03:40:00Z',
+    arrival: '2027-01-02T03:50:00Z',
+  });
+  assert.equal(bus.kind, 'bus');
+  assert.equal(bus.name, '都01');
 
   const rail = trainFromTrip({
     mode: 'HIGHSPEED_RAIL',
@@ -47,6 +63,29 @@ test('decodeTrack falls back cleanly when polyline is empty', () => {
     [139.76, 35.68],
     [139.77, 35.71],
   ]);
+});
+
+test('simplifyTrack and trimActiveLeg preserve curved railway geometry within 2 m', () => {
+  // Build a 10 km arc curved smoothly eastward by ~1.5 km in the middle.
+  const arc = [];
+  for (let i = 0; i <= 200; i++) {
+    const t = i / 200;
+    const lat = 35.5 + t * 0.09;
+    const lon = 139.6 + Math.sin(t * Math.PI) * 0.015;
+    arc.push([lon, lat]);
+  }
+  const kept = simplifyTrack(arc, 1.8);
+  // A 1.5 km bow must keep plenty of curve vertices (never collapse to a straight line).
+  assert.ok(kept.length >= 18);
+
+  const now = 2_000_000;
+  const trimmed = trimActiveLeg(
+    { dep: now - 600_000, arr: now + 1_200_000, path: arc, from: 'A', to: 'B' },
+    now,
+  );
+  assert.ok(trimmed.dep >= now - 100_000);
+  assert.ok(trimmed.arr <= now + 460_000);
+  assert.ok(trimmed.path.length >= 8);
 });
 
 test('positionAlong glides along track and drops outside grace window', () => {

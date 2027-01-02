@@ -146,6 +146,7 @@ export function createGtaWorld({ widget, world, rig, draw, onStatus }) {
   const inflight = new Set();
   let fullGta = false;
   let hybridActive = false;
+  let hybridTimer = null;
   let grade = 0;
 
   function buildBlockPrimitives(data, { buildings = true } = {}) {
@@ -369,9 +370,11 @@ export function createGtaWorld({ widget, world, rig, draw, onStatus }) {
 
   async function syncAround() {
     if (document.hidden) return;
+    clearTimeout(hybridTimer);
     const height = camera.positionCartographic.height;
-    // Automatically blend road lighting & cached vector context at low altitude.
-    hybridActive = !fullGta && height < AUTO_BLEND_BELOW;
+    // In hybrid mode, only load vector street lamps at dusk/night so daytime
+    // visits never compete with `/api/earth/roads` on Overpass rate limits.
+    hybridActive = !fullGta && height < AUTO_BLEND_BELOW && grade > 0.55;
     const active = fullGta || hybridActive;
     root.show = fullGta;
     lamps.show = active && grade > 0.55;
@@ -383,19 +386,24 @@ export function createGtaWorld({ widget, world, rig, draw, onStatus }) {
     const center = rig.aimed() ?? rig.looking();
     const lat0 = Math.round((center.lat * 180) / Math.PI / STEP) * STEP;
     const lon0 = Math.round((center.lon * 180) / Math.PI / STEP) * STEP;
-    if (fullGta && !blocks.size) onStatus?.('loading');
-    await ensureBlock(lat0, lon0);
-    if (fullGta) {
-      const offsets = [
-        [STEP, 0],
-        [-STEP, 0],
-        [0, STEP],
-        [0, -STEP],
-      ];
-      await Promise.all(
-        offsets.map(([dLat, dLon]) => ensureBlock(lat0 + dLat, lon0 + dLon)),
-      );
+    if (!fullGta) {
+      // Stagger hybrid lamp fetch so road traffic loads first without Overpass 429.
+      hybridTimer = setTimeout(() => {
+        if (hybridActive) void ensureBlock(lat0, lon0);
+      }, 2200);
+      return;
     }
+    if (!blocks.size) onStatus?.('loading');
+    await ensureBlock(lat0, lon0);
+    const offsets = [
+      [STEP, 0],
+      [-STEP, 0],
+      [0, STEP],
+      [0, -STEP],
+    ];
+    await Promise.all(
+      offsets.map(([dLat, dLon]) => ensureBlock(lat0 + dLat, lon0 + dLon)),
+    );
     evictFar(lat0, lon0);
   }
 
@@ -448,6 +456,7 @@ export function createGtaWorld({ widget, world, rig, draw, onStatus }) {
       lamps.show = showLamps;
       for (const entry of blocks.values())
         for (const b of entry.lampBillboards) b.show = showLamps;
+      if (!fullGta && grade > 0.55) void syncAround();
       draw();
     },
     stats() {
@@ -459,6 +468,7 @@ export function createGtaWorld({ widget, world, rig, draw, onStatus }) {
       };
     },
     destroy() {
+      clearTimeout(hybridTimer);
       scene.primitives.remove(root);
       scene.primitives.remove(lamps);
     },

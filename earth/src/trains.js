@@ -158,7 +158,9 @@ export function createTrains({ widget, rig, strong, draw, onStatus }) {
 
   function colorFor(train) {
     if (train.color) return train.color;
-    return train.kind === 'shinkansen' ? '#58c4ff' : '#7ae582';
+    if (train.kind === 'shinkansen') return '#58c4ff';
+    if (train.kind === 'bus') return '#a3e635';
+    return '#7ae582';
   }
 
   function ingest(list, at) {
@@ -249,7 +251,12 @@ export function createTrains({ widget, rig, strong, draw, onStatus }) {
   }
 
   async function giveModel(entry) {
-    const name = entry.train.kind === 'shinkansen' ? 'shinkansen' : 'train';
+    const name =
+      entry.train.kind === 'shinkansen'
+        ? 'shinkansen'
+        : entry.train.kind === 'bus'
+          ? 'bus'
+          : 'train';
     loading.add(entry.id);
     try {
       const model = await Cesium.Model.fromGltfAsync({
@@ -276,7 +283,8 @@ export function createTrains({ widget, rig, strong, draw, onStatus }) {
     const pos = positionAlong(entry.train, now);
     if (!pos) return false;
     const floor = flatGround ? 0 : (entry.floor ?? ground);
-    const height = flatGround ? 0.75 : floor + 2.6;
+    // Keep wheels right on the rail top instead of hovering above treetops.
+    const height = flatGround ? 0.55 : floor + 0.35;
     entry.facing = pos.heading;
     entry.spot = {
       lat: pos.lat,
@@ -338,27 +346,42 @@ export function createTrains({ widget, rig, strong, draw, onStatus }) {
   }
 
   function feelGround(now) {
-    if (now - lastFloor < 180) return;
+    // Sample the actively tracked train rapidly (60 ms) so it stays glued to
+    // viaducts and rail grades without floating over hills or valleys.
+    const tracked = chosen && items.get(chosen);
+    if (tracked?.spot && now - (tracked.floorAt ?? 0) > 65) {
+      tracked.floorAt = now;
+      const h = rig.groundAt(
+        toRadians(tracked.spot.lat),
+        toRadians(tracked.spot.lon),
+      );
+      if (h !== undefined) {
+        tracked.floor =
+          tracked.floor === undefined ? h : tracked.floor + (h - tracked.floor) * 0.45;
+      }
+    }
+    if (now - lastFloor < 160) return;
     lastFloor = now;
     const visible = [];
     for (const entry of items.values()) {
       if (
         entry.model &&
         entry.spot &&
+        entry.id !== chosen &&
         Cartesian3.distance(entry.position, camera.positionWC) < 10_000
       )
         visible.push(entry);
     }
     if (!visible.length) return;
-    const first = visible.find((e) => e.id === chosen);
-    const picked =
-      first && turn % 2 ? first : visible[(turn >> 1) % visible.length];
-    turn += 1;
+    const picked = visible[turn++ % visible.length];
     const h = rig.groundAt(
       toRadians(picked.spot.lat),
       toRadians(picked.spot.lon),
     );
-    if (h !== undefined) picked.floor = h;
+    if (h !== undefined) {
+      picked.floor =
+        picked.floor === undefined ? h : picked.floor + (h - picked.floor) * 0.5;
+    }
   }
 
   function step() {

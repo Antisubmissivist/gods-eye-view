@@ -8,11 +8,12 @@
  */
 const AGENT = {
   'User-Agent': 'antist-ai-gods-eye/2.0 (+https://antist.ai/gods-eye/)',
+  Accept: 'application/json',
 };
 const SERVERS = [
-  'https://overpass.private.coffee/api/interpreter',
   'https://overpass.kumi.systems/api/interpreter',
   'https://overpass-api.de/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter',
 ];
 
 const ROAD_WIDTH = {
@@ -171,35 +172,63 @@ export function cityFromOverpass(elements) {
   };
 }
 
+async function askCityMirror(url, query, signal) {
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: {
+      ...AGENT,
+      'Content-Type': 'application/x-www-form-urlencoded',
+    },
+    body: `data=${encodeURIComponent(query)}`,
+    signal,
+  });
+  if (!response.ok) throw new Error(`${new URL(url).host} HTTP ${response.status}`);
+  const body = await response.json();
+  if (body.remark) throw new Error(body.remark);
+  return body.elements;
+}
+
 /** Fetch one 0.01-degree (~1.1 km) urban block centered at `(lat, lon)`. */
 export async function cityBlockAt({ lat, lon }) {
   const halfLat = 0.0052;
   const halfLon = 0.0062;
   const bbox = `${(lat - halfLat).toFixed(4)},${(lon - halfLon).toFixed(4)},${(lat + halfLat).toFixed(4)},${(lon + halfLon).toFixed(4)}`;
   const query = `[out:json][timeout:10];(way["building"](${bbox});way["highway"~"^(motorway|trunk|primary|secondary|tertiary|residential)$"](${bbox});way["railway"~"^(rail|light_rail|tram|narrow_gauge|monorail)$"](${bbox});way["natural"="water"](${bbox});way["leisure"~"^(park|garden)$"](${bbox});node["natural"="tree"](${bbox}););out geom 1100;`;
-  let lastError;
-  for (const url of SERVERS) {
-    try {
-      const response = await fetch(url, {
-        method: 'POST',
-        headers: {
-          ...AGENT,
-          'Content-Type': 'application/x-www-form-urlencoded',
-        },
-        body: `data=${encodeURIComponent(query)}`,
-        signal: AbortSignal.timeout(9500),
-      });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const body = await response.json();
-      if (body.remark) throw new Error(body.remark);
-      return {
-        at: Date.now(),
-        center: { lat, lon },
-        ...cityFromOverpass(body.elements),
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), 13_000);
+  try {
+    const elements = await new Promise((resolve, reject) => {
+      const errs = [];
+      let next = 0;
+      let open = 0;
+      const launch = () => {
+        if (next >= SERVERS.length) return;
+        const url = SERVERS[next++];
+        open += 1;
+        const hedge = setTimeout(launch, 2400);
+        askCityMirror(url, query, stop.signal).then(
+          (els) => {
+            clearTimeout(hedge);
+            resolve(els);
+          },
+          (err) => {
+            clearTimeout(hedge);
+            errs.push(err.message);
+            open -= 1;
+            if (next < SERVERS.length) launch();
+            else if (!open) reject(new Error(errs.join('; ')));
+          },
+        );
       };
-    } catch (error) {
-      lastError = error;
-    }
+      launch();
+    });
+    return {
+      at: Date.now(),
+      center: { lat, lon },
+      ...cityFromOverpass(elements),
+    };
+  } finally {
+    clearTimeout(timer);
+    stop.abort();
   }
-  throw lastError ?? new Error('city vector block unavailable');
 }

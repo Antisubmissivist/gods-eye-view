@@ -10,8 +10,8 @@ import * as Cesium from 'cesium';
 
 const { Cartesian3, Color, Matrix4, HeadingPitchRoll } = Cesium;
 const { clamp, toRadians } = Cesium.Math;
-const SHOW_BELOW = 5_500;
-const MODELS_BELOW = 2_400;
+const SHOW_BELOW = 7_500;
+const MODELS_BELOW = 3_600;
 const METRES_PER_DEG = 111_200;
 const LANE_OFFSET_M = 3.2;
 const modelUrl = (name) => `${import.meta.env.BASE_URL}models/${name}.glb`;
@@ -96,7 +96,7 @@ const TAIL_SPRITE = makeLightSprite(
 export function createTraffic({ widget, rig, strong, draw, onStatus }) {
   const { scene, camera, canvas } = widget;
   const maxCars = strong ? 340 : 190;
-  const maxModels = strong ? 36 : 18;
+  const maxModels = strong ? 44 : 24;
   const lights = scene.primitives.add(new Cesium.BillboardCollection());
   const loading = new Set();
   let enabled = true;
@@ -105,8 +105,12 @@ export function createTraffic({ widget, rig, strong, draw, onStatus }) {
   let cars = [];
   let fetchedAt = null;
   let busy = false;
+  let retryTimer = null;
+  let retries = 0;
   let ground = 0;
   let lastGroundAt = 0;
+  let lastFloorAt = 0;
+  let floorTurn = 0;
   let lastSort = 0;
   let lastFrame = performance.now();
 
@@ -122,7 +126,7 @@ export function createTraffic({ widget, rig, strong, draw, onStatus }) {
   }
 
   function poseCar(car) {
-    const base = flatGround ? 0.45 : ground + 1.8;
+    const base = flatGround ? 0.45 : (car.floor ?? ground) + 0.35;
     const pos = Cartesian3.fromDegrees(car.lon, car.lat, base);
     car.model.modelMatrix = Cesium.Transforms.headingPitchRollToFixedFrame(
       pos,
@@ -139,7 +143,7 @@ export function createTraffic({ widget, rig, strong, draw, onStatus }) {
       const model = await Cesium.Model.fromGltfAsync({
         url: modelUrl(car.kind),
         modelMatrix: Matrix4.IDENTITY,
-        minimumPixelSize: car.kind === 'bus' ? 20 : 14,
+        minimumPixelSize: car.kind === 'bus' ? 30 : 18,
         environmentMapOptions: { enabled: false },
         incrementallyLoadTextures: false,
       });
@@ -202,7 +206,9 @@ export function createTraffic({ widget, rig, strong, draw, onStatus }) {
       );
       for (let i = 0; i < share && cars.length < maxCars; i++) {
         const dir = road.oneway ? 1 : i % 2 === 0 ? 1 : -1;
-        const isBus = road.rank <= 2 && i % 4 === 0;
+        // Put visible Japanese green-white city buses on every arterial & bus avenue.
+        const isBus =
+          road.rank === 1 ? i % 2 === 0 : road.rank === 2 && i % 3 === 0;
         const speed =
           (speedByRank[road.rank] ?? 12) *
           (isBus ? 0.72 : 0.8 + rng() * 0.42);
@@ -266,21 +272,27 @@ export function createTraffic({ widget, rig, strong, draw, onStatus }) {
         850;
     if (!force && nearPrev) return;
     busy = true;
+    clearTimeout(retryTimer);
     if (!cars.length) onStatus?.('loading');
     try {
       const response = await fetch(
         `/api/earth/roads?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}`,
-        { signal: AbortSignal.timeout(12_000) },
+        { signal: AbortSignal.timeout(15_000) },
       );
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const feed = await response.json();
       if (!enabled) return;
+      retries = 0;
       fetchedAt = { lat, lon };
       ground = rig.ground();
       spawn(feed.roads ?? []);
     } catch (error) {
       console.warn('[traffic]', error?.message || error);
       if (!cars.length) onStatus?.('failed');
+      if (enabled && retries < 2) {
+        retries += 1;
+        retryTimer = setTimeout(() => void refresh({ force: true }), 2400);
+      }
     } finally {
       busy = false;
     }
@@ -330,6 +342,16 @@ export function createTraffic({ widget, rig, strong, draw, onStatus }) {
         poseCar(car);
       }
     }
+    if (!flatGround && now - lastFloorAt > 70) {
+      lastFloorAt = now;
+      const modeled = cars.filter((c) => c.model);
+      if (modeled.length) {
+        const c = modeled[floorTurn++ % modeled.length];
+        const h = rig.groundAt(toRadians(c.lat), toRadians(c.lon));
+        if (h !== undefined)
+          c.floor = c.floor === undefined ? h : c.floor + (h - c.floor) * 0.5;
+      }
+    }
     if (now - lastSort > 800) {
       lastSort = now;
       castModels();
@@ -362,6 +384,7 @@ export function createTraffic({ widget, rig, strong, draw, onStatus }) {
     count: () => cars.length,
     models: () => cars.filter((c) => c.model).length,
     destroy() {
+      clearTimeout(retryTimer);
       stop();
       clearCars();
       scene.primitives.remove(lights);
