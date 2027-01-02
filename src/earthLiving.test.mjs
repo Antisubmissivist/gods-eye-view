@@ -19,6 +19,14 @@ import {
   shinkansenPortal,
   yahooTransitLink,
 } from '../earth/src/bridge.js';
+import { isMobileDevice, pickQuality } from '../earth/src/globe.js';
+import {
+  BRIGHT_STARS,
+  computePlanets,
+  eciToFixedMatrix,
+  gmstRadians,
+} from '../earth/src/cosmos.js';
+import { placesMap } from '../gateway/src/earth/tools.js';
 
 test('trainFromTrip keeps rail & GTFS bus legs, rejects walks, and decodes polylines', () => {
   const walk = trainFromTrip({
@@ -263,4 +271,84 @@ test('cityFromOverpass extracts buildings, roads, rails, water, parks, and trees
   assert.equal(city.roads.length, 1);
   assert.equal(city.rails.length, 1);
   assert.equal(city.trees.length, 1);
+});
+
+test('mobile detection enforces strict VRAM, MSAA, and dynamic SSE caps while desktop stays sharp', () => {
+  assert.equal(
+    isMobileDevice({
+      navigator: {
+        userAgent:
+          'Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1',
+      },
+    }),
+    true,
+  );
+  assert.equal(
+    isMobileDevice({
+      navigator: {
+        userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)',
+        maxTouchPoints: 5,
+      },
+    }),
+    true,
+  );
+  assert.equal(
+    isMobileDevice({
+      navigator: {
+        userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/142.0',
+        maxTouchPoints: 0,
+      },
+      matchMedia: () => ({ matches: false }),
+      screen: { width: 1920, height: 1080 },
+    }),
+    false,
+  );
+
+  const phone = pickQuality({ renderer: 'Apple GPU', mobile: true });
+  assert.equal(phone.tier, 'mobile');
+  assert.equal(phone.msaa, 1);
+  assert.equal(phone.dynamicSse, true);
+  assert.equal(phone.cullWhileMoving, true);
+  assert.ok(phone.cacheBytes <= 256 * 1024 * 1024);
+
+  const rtx = pickQuality({ renderer: 'NVIDIA GeForce RTX 4080', mobile: false });
+  assert.equal(rtx.tier, 'strong');
+  assert.equal(rtx.msaa, 4);
+  assert.equal(rtx.dynamicSse, false);
+  assert.ok(rtx.cacheBytes >= 1024 * 1024 * 1024);
+});
+
+test('real astronomical cosmos computes J2000 stars, live planets, and Earth GMST rotation', () => {
+  assert.ok(BRIGHT_STARS.length >= 80);
+  const date = new Date('2027-01-02T13:00:00Z');
+  const planets = computePlanets(date);
+  assert.equal(planets.length, 5);
+  for (const p of planets) {
+    assert.ok(Number.isFinite(p.raDeg) && p.raDeg >= 0 && p.raDeg < 360);
+    assert.ok(Number.isFinite(p.decDeg) && p.decDeg >= -90 && p.decDeg <= 90);
+  }
+  const g = gmstRadians(date);
+  assert.ok(Number.isFinite(g) && g >= 0 && g < 2 * Math.PI);
+  const mat = eciToFixedMatrix(date);
+  assert.ok(Math.abs(mat[0] * mat[0] + mat[1] * mat[1] - 1) < 1e-12);
+});
+
+test('placesMap zooms right onto a single matched hotel instead of zooming out to city center', () => {
+  const map = placesMap(
+    { lat: 34.7038, lon: 137.7347, name: 'Hamamatsu' },
+    [
+      {
+        name: 'Hotel Route-Inn 濱松西交流道口',
+        lat: 34.7652,
+        lon: 137.6881,
+        distanceM: 7172,
+      },
+    ],
+    'hotel',
+    { inJapan: true },
+  );
+  assert.equal(map.lat, 34.7652);
+  assert.equal(map.lon, 137.6881);
+  assert.equal(map.close, true);
+  assert.ok(map.radiusKm <= 0.2);
 });

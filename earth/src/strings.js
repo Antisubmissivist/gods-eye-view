@@ -56,6 +56,10 @@ export const TEXT = {
     trainDwelling: 'At station',
     trainRow: (c) =>
       `${c.speedKmh > 0 ? `${c.speedKmh} km/h` : 'At station'}${c.from && c.to ? ` · ${c.from} → ${c.to}` : ''}`,
+    busName: 'City Bus',
+    carName: 'Road Vehicle',
+    trafficRow: (v) =>
+      `${v.speedKmh} km/h${v.roadName ? ` · ${v.roadName}` : ''} · Live street traffic`,
     leave: 'Stop riding',
     roam: 'Free roam (G)',
     roamHelp:
@@ -357,6 +361,10 @@ export const TEXT = {
     trainDwelling: '停站中',
     trainRow: (c) =>
       `${c.speedKmh > 0 ? `时速 ${c.speedKmh} 公里` : '停站中'}${c.from && c.to ? ` · ${c.from} → ${c.to}` : ''}`,
+    busName: '城市公交车',
+    carName: '道路车辆',
+    trafficRow: (v) =>
+      `时速 ${v.speedKmh} 公里${v.roadName ? ` · ${v.roadName}` : ''} · 道路实时车流`,
     leave: '停止跟随',
     roam: '自由穿行 (G)',
     roamHelp:
@@ -621,6 +629,10 @@ export const TEXT = {
     trainDwelling: '停車中',
     trainRow: (c) =>
       `${c.speedKmh > 0 ? `時速 ${c.speedKmh} km` : '停車中'}${c.from && c.to ? ` · ${c.from} → ${c.to}` : ''}`,
+    busName: '路線バス',
+    carName: '一般車両',
+    trafficRow: (v) =>
+      `時速 ${v.speedKmh} km${v.roadName ? ` · ${v.roadName}` : ''} · リアルタイム交通流`,
     leave: '追跡をやめる',
     roam: '自由飛行 (G)',
     roamHelp:

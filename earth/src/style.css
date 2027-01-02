@@ -116,18 +116,28 @@ body {
   overflow: hidden;
 }
 main {
+  position: relative;
   height: 100%;
-  display: grid;
-  grid-template-columns: clamp(350px, 30vw, 440px) 1fr;
 }
 
-/* ---- words ---- */
+/* ---- words (floating GPU-composited drawer — never resizes the 3D canvas) ---- */
 
 .column {
+  position: fixed;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: clamp(350px, 30vw, 440px);
+  z-index: 2;
   display: flex;
   flex-direction: column;
   min-height: 0;
   padding: 22px 24px 16px 32px;
+  background: rgb(9 12 17 / 0.88);
+  backdrop-filter: blur(20px) saturate(150%);
+  border-right: 1px solid rgb(255 255 255 / 0.08);
+  box-shadow: 16px 0 48px rgb(0 0 0 / 0.45);
+  will-change: transform, opacity;
 }
 header {
   display: flex;
@@ -541,7 +551,8 @@ footer a:hover {
 /* ---- globe ---- */
 
 .map {
-  position: relative;
+  position: fixed;
+  inset: 0;
   min-width: 0;
   overflow: hidden;
 }
@@ -553,7 +564,7 @@ footer a:hover {
 }
 #globe {
   opacity: 0;
-  transition: opacity 0.9s var(--out);
+  transition: opacity 0.25s var(--out);
 }
 #globe canvas {
   display: block;
@@ -761,22 +772,18 @@ footer a:hover {
 /* ---- only the globe: the words float over it ---- */
 
 [data-layout='bare'] {
-  main {
-    display: block;
-    position: relative;
-  }
-  .map {
-    position: absolute;
-    inset: 0;
-  }
   .column {
-    position: absolute;
+    position: fixed;
     inset: 0;
-    z-index: 1;
+    width: auto;
+    z-index: 2;
     padding: 0 16px 44px;
     align-items: center;
     justify-content: flex-end;
+    background: none;
+    backdrop-filter: none;
     border: 0;
+    box-shadow: none;
     pointer-events: none;
   }
   .column > * {
@@ -933,13 +940,11 @@ footer a:hover {
 @keyframes rise {
   from {
     opacity: 0;
-    transform: translate3d(0, 18px, 0) scale(0.97);
-    filter: blur(6px);
+    transform: translate3d(0, 16px, 0) scale(0.98);
   }
   to {
     opacity: 1;
     transform: translate3d(0, 0, 0) scale(1);
-    filter: blur(0);
   }
 }
 @keyframes breathe {
@@ -951,16 +956,19 @@ footer a:hover {
 /* ---- phone: globe above, words below ---- */
 
 @media (max-width: 760px) {
-  main {
-    grid-template-columns: none;
-    grid-template-rows: 42dvh 1fr;
-  }
-  .map {
-    grid-row: 1;
-  }
   .column {
-    padding: 10px 18px max(10px, env(safe-area-inset-bottom));
-    border-top: 1px solid var(--line);
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: auto;
+    height: 58dvh;
+    padding: 12px 18px max(12px, env(safe-area-inset-bottom));
+    background: rgb(9 12 17 / 0.92);
+    border-right: 0;
+    border-top: 1px solid rgb(255 255 255 / 0.1);
+    border-radius: 20px 20px 0 0;
+    box-shadow: 0 -12px 36px rgb(0 0 0 / 0.5);
   }
   .talk {
     padding: 14px 0 16px;
@@ -998,7 +1006,7 @@ footer a:hover {
   }
   .controls {
     right: 12px;
-    bottom: 62px;
+    bottom: calc(58dvh + 34px);
   }
   #closer,
   #farther {
@@ -1006,9 +1014,10 @@ footer a:hover {
   }
   .credits {
     right: 12px;
+    bottom: calc(58dvh + 6px);
   }
   .notice {
-    bottom: 116px;
+    bottom: calc(58dvh + 86px);
     width: max-content;
     max-width: 90%;
   }
@@ -1017,7 +1026,14 @@ footer a:hover {
   }
 
   [data-layout='bare'] {
+    .credits {
+      bottom: 6px;
+    }
     .column {
+      top: 0;
+      height: auto;
+      border-radius: 0;
+      box-shadow: none;
       padding: 0 10px max(52px, calc(env(safe-area-inset-bottom) + 44px));
     }
     header {

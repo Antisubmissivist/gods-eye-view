@@ -52,7 +52,7 @@ export function readBuildingFeature(feature) {
   };
 }
 
-export function createPlateau({ widget, strong, draw, onStatus }) {
+export function createPlateau({ widget, mobile, strong, draw, onStatus }) {
   const { scene } = widget;
   let tileset = null;
   let enabled = false;
@@ -78,10 +78,10 @@ export function createPlateau({ widget, strong, draw, onStatus }) {
     onStatus?.('loading');
     try {
       const next = await Cesium.Cesium3DTileset.fromUrl(PLATEAU_URL, {
-        maximumScreenSpaceError: strong ? 10 : 18,
-        cacheBytes: 256 * MB,
-        maximumCacheOverflowBytes: 128 * MB,
-        cullRequestsWhileMoving: false,
+        maximumScreenSpaceError: mobile ? 22 : strong ? 10 : 18,
+        cacheBytes: (mobile ? 96 : 256) * MB,
+        maximumCacheOverflowBytes: (mobile ? 32 : 128) * MB,
+        cullRequestsWhileMoving: Boolean(mobile),
         dynamicScreenSpaceError: true,
         foveatedScreenSpaceError: true,
         foveatedTimeDelay: 0,

@@ -567,15 +567,36 @@ async function walkStreet(args, context) {
 }
 
 /** Everything found in one view, each place with where to read on or book. */
-function placesMap(area, places, category, stay, radiusM = 0) {
-  const farthest = places.length
-    ? Math.max(...places.map((place) => place.distanceM))
-    : radiusM;
+export function placesMap(area, places, category, stay, radiusM = 0) {
+  let lat = area.lat;
+  let lon = area.lon;
+  let radiusKm = Math.max(0.35, (radiusM / 1000) * 1.1);
+  let close = false;
+  if (places.length === 1) {
+    // A single matched hotel/place should zoom right onto the building itself.
+    lat = places[0].lat;
+    lon = places[0].lon;
+    radiusKm = 0.16;
+    close = true;
+  } else if (places.length > 1) {
+    // Frame the matched places themselves instead of an unrelated city center.
+    lat = places.reduce((sum, p) => sum + p.lat, 0) / places.length;
+    lon = places.reduce((sum, p) => sum + p.lon, 0) / places.length;
+    const cos = Math.max(0.1, Math.cos((lat * Math.PI) / 180));
+    const spreadKm = Math.max(
+      ...places.map(
+        (p) => Math.hypot(p.lat - lat, (p.lon - lon) * cos) * 111.2,
+      ),
+    );
+    radiusKm = Math.max(0.22, spreadKm * 1.2);
+    close = spreadKm < 0.7;
+  }
   return {
     layer: null,
-    lat: area.lat,
-    lon: area.lon,
-    radiusKm: Math.max(0.35, (farthest / 1000) * 1.1),
+    lat,
+    lon,
+    radiusKm,
+    close,
     focus: null,
     tilt: true,
     items: places.map((place) => {

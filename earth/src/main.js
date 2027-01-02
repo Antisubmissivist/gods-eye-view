@@ -98,7 +98,11 @@ function notice(text, seconds = 5) {
 function placePin() {
   const pin = $('pin');
   if (!pinned || !markers) return void (pin.hidden = true);
-  const live = pinned.id && (actors?.find(pinned.id) || trains?.find(pinned.id));
+  const live =
+    pinned.id &&
+    (actors?.find(pinned.id) ||
+      trains?.find(pinned.id) ||
+      traffic?.find(pinned.id));
   const at = markers.onScreen(live || pinned);
   pin.hidden = !at;
   if (!at) return;
@@ -112,6 +116,7 @@ function pinTo(target) {
   $('pin').textContent = target?.label ?? '';
   actors?.choose(target?.id ?? null);
   trains?.choose(target?.id ?? null);
+  traffic?.choose(target?.id ?? null);
   placePin();
 }
 
@@ -265,29 +270,38 @@ function goTo(target, { id, label, radiusKm = 400, close } = {}) {
 
 async function ride(id, { cab = false } = {}) {
   roam?.leave();
-  const get = () => actors?.find(id) || trains?.find(id);
+  const get = () => actors?.find(id) || trains?.find(id) || traffic?.find(id);
   if (!get()) {
     const craft = pinned?.id === id ? pinned : null;
     if (craft) await loadFlights(craft, { force: true });
   }
   if (!get()) return notice(t.flightsDown);
   const target = get();
-  const label = actors?.nameOf(id) ?? trains?.nameOf(id) ?? t.unknownCraft;
+  const label =
+    actors?.nameOf(id) ??
+    trains?.nameOf(id) ??
+    (target.kind === 'traffic'
+      ? `${target.vehicleType === 'bus' ? t.busName : t.carName}${target.roadName ? ` · ${target.roadName}` : ''}`
+      : null) ??
+    t.unknownCraft;
   pinTo(cab ? null : { ...target, id, label });
   $('leave').textContent = t.leave;
   $('leave').hidden = false;
   layout.fold();
   const ship = target.kind === 'ship';
   const train = target.kind === 'train';
+  const road = target.kind === 'traffic';
   await globe.rig.follow(
     get,
     cab
       ? { cab: true }
-      : train
-        ? { range: 150, pitch: -16 }
-        : ship
-          ? { range: 420, pitch: -16 }
-          : undefined,
+      : road
+        ? { range: 52, pitch: -18 }
+        : train
+          ? { range: 150, pitch: -16 }
+          : ship
+            ? { range: 420, pitch: -16 }
+            : undefined,
   );
 }
 
@@ -355,6 +369,7 @@ const column = createColumn({
     canPrepare: () => true,
     prepare: prepareOrder,
     trainOf: (id) => trains?.find(id),
+    vehicleOf: (id) => traffic?.find(id),
     setLayer,
     layer: layerState,
     quake: visitQuake,
@@ -527,7 +542,7 @@ async function ask(question) {
 }
 
 /** How much around a predicted place to show, by its kind. */
-const ROOM_KM = { c: 9, s: 0.35, a: 2.5, v: 0.5 };
+const ROOM_KM = { c: 8, s: 0.22, a: 2.2, v: 0.28 };
 
 const guess = createGuess({
   input: $('question'),
@@ -709,9 +724,22 @@ const loadScript = (src) =>
 async function startGlobe() {
   const base = `${import.meta.env.BASE_URL}cesium/`;
   window.CESIUM_BASE_URL = base;
+  // Cesium.js exposes window.Cesium, which globe.js reads on module eval.
   await loadScript(`${base}Cesium.js`);
+  const { createGlobe } = await import('./globe.js');
+  globe = await createGlobe({
+    container: $('globe'),
+    creditContainer: $('credits'),
+    free,
+  });
+  document.body.dataset.globe = 'ready';
+  globe.scene.renderError.addEventListener((_, error) => {
+    console.error('[earth] drawing stopped:', error);
+    notice(t.globeFailed, 0);
+  });
+
+  // Load interactive living-world layers in parallel while Earth is already live.
   const [
-    { createGlobe },
     { createMarkers },
     { createActors },
     { createTrains },
@@ -722,7 +750,6 @@ async function startGlobe() {
     { createRoam },
     { createAtmosphere },
   ] = await Promise.all([
-    import('./globe.js'),
     import('./markers.js'),
     import('./actors.js'),
     import('./trains.js'),
@@ -733,15 +760,6 @@ async function startGlobe() {
     import('./roam.js'),
     import('./atmosphere.js'),
   ]);
-  globe = await createGlobe({
-    container: $('globe'),
-    creditContainer: $('credits'),
-    free,
-  });
-  globe.scene.renderError.addEventListener((_, error) => {
-    console.error('[earth] drawing stopped:', error);
-    notice(t.globeFailed, 0);
-  });
   markers = createMarkers(globe);
   actors = createActors(globe);
   trains = createTrains({
@@ -834,7 +852,6 @@ async function startGlobe() {
       { lat: Number(old.get('lat')), lon: Number(old.get('lon')) },
       { radiusKm: Math.max(0.5, Number(old.get('alt')) / 2000), close: true },
     );
-  document.body.dataset.globe = 'ready';
   // For the browser tests only.
   window.__earth = Object.assign(globe, {
     actors,
@@ -858,18 +875,14 @@ async function startGlobe() {
   }
 }
 
-// Let the words reach the screen before the heavy script starts.
-requestAnimationFrame(() =>
-  setTimeout(() => {
-    startGlobe().catch((error) => {
-      console.error('[earth] globe:', error);
-      notice(t.globeFailed, 0);
-    });
-    void now.then(lookNearby).catch((error) => {
-      console.warn('[earth] nearby:', error?.message || error);
-      column.setNearby({ failed: true });
-      // The feed often recovers by itself; try once more, quietly.
-      setTimeout(() => void lookNearby().catch(() => {}), 25_000);
-    });
-  }),
-);
+// Boot the globe immediately — no artificial frame/timer delay.
+startGlobe().catch((error) => {
+  console.error('[earth] globe:', error);
+  notice(t.globeFailed, 0);
+});
+void now.then(lookNearby).catch((error) => {
+  console.warn('[earth] nearby:', error?.message || error);
+  column.setNearby({ failed: true });
+  // The feed often recovers by itself; try once more, quietly.
+  setTimeout(() => void lookNearby().catch(() => {}), 25_000);
+});

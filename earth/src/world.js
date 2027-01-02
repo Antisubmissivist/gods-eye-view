@@ -151,24 +151,28 @@ async function createGoogleWorld(scene, quality) {
     Cesium,
     import.meta.env.CESIUM_ION_TOKEN,
   );
-  // Keep visited places hot in memory so revisiting them never re-blurs.
-  tileset.cacheBytes = 1536 * MB;
-  tileset.maximumCacheOverflowBytes = 512 * MB;
+  // Keep visited places hot on desktop, while enforcing a strict VRAM ceiling on phones.
+  tileset.cacheBytes = quality.cacheBytes ?? 1024 * MB;
+  tileset.maximumCacheOverflowBytes = quality.overflowBytes ?? 384 * MB;
   tileset.maximumScreenSpaceError = quality.error;
-  // Load what is in front first, and never throw a half-finished view away.
-  tileset.cullRequestsWhileMoving = false;
-  tileset.preloadFlightDestinations = true;
+  tileset.cullRequestsWhileMoving = Boolean(quality.cullWhileMoving);
+  tileset.preloadFlightDestinations = quality.preload !== false;
   tileset.preferLeaves = false;
-  tileset.foveatedScreenSpaceError = false;
-  // Dynamic SSE caused the lower half of tilted city views to turn to mush.
-  tileset.dynamicScreenSpaceError = false;
+  tileset.foveatedScreenSpaceError = quality.tier === 'mobile';
+  // Keep static SSE on desktop for razor-sharp tilted views; enable dynamic SSE on
+  // mobile so far-horizon tiles don't exhaust iOS/Android tab memory.
+  tileset.dynamicScreenSpaceError = Boolean(quality.dynamicSse);
+  if (quality.dynamicSse) {
+    tileset.dynamicScreenSpaceErrorDensity = 0.00278;
+    tileset.dynamicScreenSpaceErrorFactor = 6.0;
+  }
   // Both of these read data back from the GPU while the camera moves, which
   // stops everything until it has caught up. Together they took 9.6 seconds of
   // a 15-second dive. The pictures already contain their light, and the camera
   // keeps its own distance from the ground (see rig.js).
   tileset.environmentMapManager.enabled = false;
   tileset.enableCollision = false;
-  Cesium.RequestScheduler.maximumRequests = 64;
+  Cesium.RequestScheduler.maximumRequests = quality.maxRequests ?? 64;
   Cesium.RequestScheduler.requestsByServer['tile.googleapis.com:443'] =
     quality.downloads;
   const shader = createGroundShader();
@@ -270,50 +274,117 @@ async function createGoogleWorld(scene, quality) {
   };
 }
 
-async function createPlainWorld(scene) {
+/**
+ * Paint a crisp local Earth immediately on Frame 1 (< 300 ms), then stream
+ * Google Photorealistic 3D Tiles asynchronously in the background and swap
+ * seamlessly once the first 3D tiles arrive — zero black waiting screen.
+ */
+export async function createWorld(scene, quality) {
   const { globe } = scene;
   globe.show = true;
   globe.baseColor = Cesium.Color.fromCssColorString('#0a1017');
-  globe.showGroundAtmosphere = false;
+  globe.enableLighting = true;
+  globe.showGroundAtmosphere = true;
   globe.imageryLayers.addImageryProvider(
     await Cesium.SingleTileImageryProvider.fromUrl(textureUrl('day')),
   );
-  let detail = null;
-  return {
-    kind: 'plain',
+  scene.requestRender();
+
+  let google = null;
+  let plain = null;
+  let pendingHeight = 1.5e7;
+  let pendingRange = 1.5e7;
+  let pendingTime = 0;
+  let pendingGrade = 0;
+  let pendingWet = 0;
+  let pendingEvents = null;
+
+  const hasToken = Boolean(import.meta.env.CESIUM_ION_TOKEN);
+  const facade = {
+    kind: hasToken ? 'google' : 'plain',
     tileset: null,
-    setView() {},
-    setEvents() {},
-    setMood() {},
     onHeight(height) {
-      if (height > 2_600_000 || detail) return;
-      detail = createEsriImagery().then(
-        (provider) => globe.imageryLayers.addImageryProvider(provider),
-        (error) => console.warn('[globe] imagery:', error?.message || error),
-      );
+      pendingHeight = height;
+      google?.onHeight(height);
+      plain?.onHeight(height);
+    },
+    setMood(grade, wet = 0) {
+      pendingGrade = grade;
+      pendingWet = wet;
+      google?.setMood(grade, wet);
+    },
+    setView(range, seconds) {
+      pendingRange = range;
+      pendingTime = seconds;
+      google?.setView(range, seconds);
+    },
+    setEvents(list) {
+      pendingEvents = list;
+      google?.setEvents(list);
     },
   };
-}
 
-/** Resolves once the first view of the planet can be drawn. */
-export async function createWorld(scene, quality) {
-  scene.globe.show = false;
-  try {
-    const world = await createGoogleWorld(scene, quality);
-    await new Promise((resolve, reject) => {
-      const timer = setTimeout(
-        () => reject(new Error('first view took over 20 s')),
-        20_000,
-      );
-      world.tileset.initialTilesLoaded.addEventListener(() => {
-        clearTimeout(timer);
-        resolve();
-      });
-      scene.requestRender();
-    });
-    return world;
-  } catch (error) {
-    console.warn('[globe] Google 3D:', error?.message || error);
-    return createPlainWorld(scene);
+  function activatePlain() {
+    facade.kind = 'plain';
+    globe.show = true;
+    globe.showGroundAtmosphere = false;
+    let detail = null;
+    plain = {
+      onHeight(height) {
+        if (height > 2_600_000 || detail) return;
+        detail = createEsriImagery().then(
+          (provider) => globe.imageryLayers.addImageryProvider(provider),
+          (error) => console.warn('[globe] imagery:', error?.message || error),
+        );
+      },
+    };
+    plain.onHeight(pendingHeight);
+    scene.requestRender();
   }
+
+  if (!hasToken) {
+    activatePlain();
+    return facade;
+  }
+
+  // Stream Google Photorealistic 3D Tiles without blocking first Earth frame.
+  facade.ready = createGoogleWorld(scene, quality)
+    .then(async (next) => {
+      google = next;
+      facade.tileset = next.tileset;
+      if (pendingEvents) next.setEvents(pendingEvents);
+      next.onHeight(pendingHeight);
+      next.setView(pendingRange, pendingTime);
+      next.setMood(pendingGrade, pendingWet);
+      scene.requestRender();
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(
+          () => reject(new Error('first view took over 20 s')),
+          20_000,
+        );
+        next.tileset.initialTilesLoaded.addEventListener(() => {
+          clearTimeout(timer);
+          resolve();
+        });
+        scene.requestRender();
+      });
+      // Swap cleanly once the 3D sphere is painted over the instant Earth.
+      if (!scene.isDestroyed()) {
+        globe.show = false;
+        scene.requestRender();
+      }
+      return facade;
+    })
+    .catch((error) => {
+      console.warn('[globe] Google 3D:', error?.message || error);
+      if (google?.tileset && !scene.isDestroyed()) {
+        scene.primitives.remove(google.tileset);
+      }
+      google = null;
+      facade.tileset = null;
+      activatePlain();
+      return facade;
+    });
+
+  return facade;
 }

@@ -11,7 +11,7 @@ import { createRocket } from './rocket.js';
 
 const { Cartesian3, Matrix4, HeadingPitchRoll } = Cesium;
 const { toRadians, clamp } = Cesium.Math;
-const MODELS = { light: 16, strong: 90 };
+const MODELS = { mobile: 6, light: 16, strong: 90 };
 const SMALLEST_PX = 34;
 /** A new report is never jumped to; catching up may cost this much speed. */
 const CATCH_UP = 0.25;
@@ -87,9 +87,9 @@ const LIGHT_DOT = (() => {
   return canvas;
 })();
 
-export function createActors({ widget, rig, strong, draw }) {
+export function createActors({ widget, rig, mobile, strong, draw }) {
   const { scene, camera, canvas } = widget;
-  const most = strong ? MODELS.strong : MODELS.light;
+  const most = mobile ? MODELS.mobile : strong ? MODELS.strong : MODELS.light;
   const lights = scene.primitives.add(new Cesium.BillboardCollection());
   const fleets = new Map();
   const loading = new Set();

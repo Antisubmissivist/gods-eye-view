@@ -527,6 +527,33 @@ export function createColumn({ root, lang, act }) {
       );
       return spot ? { ...spot, label } : null;
     }
+    if (hit.kind === 'traffic') {
+      const { vehicle } = hit;
+      const live = act.vehicleOf?.(vehicle.id);
+      const baseTitle = vehicle.kind === 'bus' ? t.busName : t.carName;
+      const label = vehicle.roadName
+        ? `${baseTitle} · ${vehicle.roadName}`
+        : baseTitle;
+      detail(
+        label,
+        facts(
+          t.trafficRow({
+            speedKmh: live?.speedKmh ?? vehicle.speedKmh ?? 0,
+            roadName: vehicle.roadName,
+          }),
+        ),
+        el(
+          'div',
+          { class: 'links' },
+          button(t.cabView, () => act.ride(vehicle.id, { cab: true }), 'action'),
+          button(t.ride, () => act.ride(vehicle.id), 'inline'),
+        ),
+        sourceLine(['roads'], hit.at ?? Date.now()),
+      );
+      return live
+        ? { lat: live.lat, lon: live.lon, id: vehicle.id, label }
+        : null;
+    }
     if (hit.kind === 'train') {
       const { train } = hit;
       const live = act.trainOf?.(train.id);

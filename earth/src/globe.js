@@ -6,35 +6,109 @@
  * star boxes and overlays that are not on screen.
  */
 import * as Cesium from 'cesium';
+import { createCosmos } from './cosmos.js';
 import { lifted } from './path.js';
 import { AIR_ANGLE, createRig } from './rig.js';
 import { createWorld } from './world.js';
 
-/**
- * Measured on an Iris Xe: with the first setting a dive from space runs at 43
- * frames a second and lands at 58; with more pixels or finer pieces, 30 and 24.
- * `pixels` is the most the scene may draw, `error` how coarse a piece may be.
- * A full window is a third larger than the globe beside the words; `least`
- * lets it be drawn a little coarser, so that it moves just as smoothly.
- */
-const LIGHT = { pixels: 2_400_000, least: 1, error: 10, downloads: 20 };
-const STRONG = { pixels: 4_200_000, least: 1, error: 6, downloads: 30 };
+const MB = 1024 * 1024;
 
-function chooseQuality(context) {
+/**
+ * Hardware quality tiers.
+ *
+ * Mobile WebKit (iOS Jetsam) kills tabs past ~500 MB unified CPU+GPU memory, so
+ * phones get a tight 192 MB tileset cap, 1x MSAA, dynamic horizon SSE, and
+ * capped resolutionScale (~1.75x) while keeping streets sharp and crash-free.
+ * Desktop keeps full 4x MSAA, crisp static SSE, and a large revisit cache.
+ */
+export const QUALITY = {
+  mobile: {
+    tier: 'mobile',
+    pixels: 900_000,
+    least: 0.75,
+    maxScale: 1.75,
+    msaa: 1,
+    error: 14,
+    dynamicSse: true,
+    cullWhileMoving: true,
+    preload: false,
+    downloads: 10,
+    maxRequests: 24,
+    cacheBytes: 128 * MB,
+    overflowBytes: 32 * MB,
+  },
+  light: {
+    tier: 'light',
+    pixels: 2_400_000,
+    least: 1,
+    maxScale: 3,
+    msaa: 4,
+    error: 10,
+    dynamicSse: false,
+    cullWhileMoving: false,
+    preload: true,
+    downloads: 20,
+    maxRequests: 64,
+    cacheBytes: 1024 * MB,
+    overflowBytes: 384 * MB,
+  },
+  strong: {
+    tier: 'strong',
+    pixels: 4_200_000,
+    least: 1,
+    maxScale: 3,
+    msaa: 4,
+    error: 6,
+    dynamicSse: false,
+    cullWhileMoving: false,
+    preload: true,
+    downloads: 30,
+    maxRequests: 64,
+    cacheBytes: 1536 * MB,
+    overflowBytes: 512 * MB,
+  },
+};
+
+/** Detect phones and touch tablets where WebKit/Android enforce strict RAM caps. */
+export function isMobileDevice(env = globalThis) {
+  const ua = String(env.navigator?.userAgent || '');
+  if (/iPhone|iPad|iPod|Android|Mobi/i.test(ua)) return true;
+  // iPadOS Safari reports a Mac UA with multi-touch support.
+  if (/Macintosh/i.test(ua) && (env.navigator?.maxTouchPoints || 0) > 1)
+    return true;
+  const coarse =
+    typeof env.matchMedia === 'function' &&
+    env.matchMedia('(pointer: coarse)').matches;
+  const small =
+    Math.min(env.screen?.width || 9999, env.screen?.height || 9999) <= 900;
+  return Boolean(coarse && small);
+}
+
+/** Pick quality tier from GPU renderer string and mobile flag. */
+export function pickQuality({ renderer = '', mobile = false } = {}) {
+  if (mobile) return QUALITY.mobile;
+  return /nvidia|geforce|rtx|radeon (rx|pro)|apple m/i.test(renderer)
+    ? QUALITY.strong
+    : QUALITY.light;
+}
+
+function chooseQuality(context, mobile) {
+  if (mobile) return QUALITY.mobile;
   const info = context._gl.getExtension('WEBGL_debug_renderer_info');
-  const name = info
+  const renderer = info
     ? String(context._gl.getParameter(info.UNMASKED_RENDERER_WEBGL))
     : '';
-  return /nvidia|geforce|rtx|radeon (rx|pro)|apple m/i.test(name)
-    ? STRONG
-    : LIGHT;
+  return pickQuality({ renderer, mobile: false });
 }
 const EARTH = 6_378_137;
 /** From this far the whole Earth is on screen. */
 const WHOLE = 9_000_000;
 /** How much of the smaller side the whole Earth fills. */
 const FILL = 0.84;
-const still = matchMedia('(prefers-reduced-motion: reduce)');
+const still =
+  typeof matchMedia === 'function'
+    ? matchMedia('(prefers-reduced-motion: reduce)')
+    : { matches: false };
 const { toDegrees, toRadians, clamp } = Cesium.Math;
 
 /** Your own side of the Earth, guessed from the clock; no lookup needed. */
@@ -59,6 +133,7 @@ export async function createGlobe({
   free,
   onMove,
 }) {
+  const mobile = isMobileDevice();
   const widget = new Cesium.CesiumWidget(container, {
     baseLayer: false,
     skyBox: false,
@@ -66,34 +141,38 @@ export async function createGlobe({
     requestRenderMode: true,
     maximumRenderTimeChange: Infinity,
     orderIndependentTranslucency: false,
-    msaaSamples: 4,
+    msaaSamples: mobile ? QUALITY.mobile.msaa : 4,
     creditContainer,
-    contextOptions: { webgl: { powerPreference: 'high-performance' } },
+    contextOptions: {
+      webgl: { powerPreference: mobile ? 'default' : 'high-performance' },
+    },
   });
   const { scene, camera, canvas } = widget;
   // Cesium's own error box covers the page; the caller shows a plain notice.
   scene.rethrowRenderErrors = false;
-  scene.backgroundColor = Cesium.Color.fromCssColorString('#05070a');
-  scene.sun = undefined;
-  scene.moon = undefined;
+  scene.backgroundColor = Cesium.Color.fromCssColorString('#030508');
   scene.fog.enabled = false;
   // Air glows only where the sun is; otherwise night has a white outline.
   scene.atmosphere.lighting = Cesium.DynamicAtmosphereLightingType.SUNLIGHT;
   scene.skyAtmosphere.atmosphereLightIntensity = 14;
-  const quality = chooseQuality(scene.context);
+  const quality = chooseQuality(scene.context, mobile);
+  const draw = () => scene.requestRender();
+  const cosmos = createCosmos({ scene, mobile, draw });
   const sharpen = () => {
     const { clientWidth, clientHeight } = container;
     const room = Math.sqrt(
       quality.pixels / Math.max(1, clientWidth * clientHeight),
     );
-    widget.resolutionScale = clamp(
-      room,
-      quality.least,
-      Math.max(1, devicePixelRatio),
-    );
+    const maxScale = Math.min(quality.maxScale, Math.max(1, devicePixelRatio));
+    widget.resolutionScale = clamp(room, quality.least, maxScale);
   };
   sharpen();
   addEventListener('resize', sharpen);
+  const onContextLost = (event) => {
+    event.preventDefault();
+    console.warn('[globe] WebGL context lost; waiting for restore');
+  };
+  canvas.addEventListener('webglcontextlost', onContextLost, false);
   const controller = scene.screenSpaceCameraController;
   controller.minimumZoomDistance = 80;
   controller.maximumZoomDistance = 40_000_000;
@@ -108,8 +187,11 @@ export async function createGlobe({
   });
 
   const world = await createWorld(scene, quality);
+  const onVisibility = () => {
+    if (document.hidden && mobile) world.tileset?.trimLoadedTiles?.();
+  };
+  document.addEventListener('visibilitychange', onVisibility);
   const height = () => camera.positionCartographic.height;
-  const draw = () => scene.requestRender();
   const rig = createRig({ widget, world, still: () => still.matches });
 
   /** How many pixels wide one radian is in the middle of the screen. */
@@ -118,10 +200,13 @@ export async function createGlobe({
     2 /
     Math.tan(AIR_ANGLE / 2);
 
+  let moodGrade = 0;
   function onCamera() {
-    world.onHeight(height());
+    const h = height();
+    world.onHeight(h);
     world.setView(rig.looking().range, 0);
-    onMove?.({ height: height() });
+    cosmos.setVisibility(h, moodGrade);
+    onMove?.({ height: h });
     draw();
   }
   camera.changed.addEventListener(onCamera);
@@ -132,10 +217,16 @@ export async function createGlobe({
     widget,
     scene,
     world,
+    cosmos,
     rig,
-    strong: quality === STRONG,
+    mobile,
+    strong: quality.tier === 'strong',
     draw,
     height,
+    setMoodGrade(next) {
+      moodGrade = Number(next) || 0;
+      cosmos.setVisibility(height(), moodGrade);
+    },
     /** Show an area from above, or a spot from a low, tilted camera. */
     goTo({ lat, lon, radiusKm, close, tilt }) {
       const pitch = toRadians(close ? -34 : tilt ? -48 : -90);
@@ -153,7 +244,7 @@ export async function createGlobe({
         {
           lat: toRadians(lat),
           lon: toRadians(lon),
-          range: close ? Math.max(range, 700) : range,
+          range: close ? Math.max(range, 340) : range,
           pitch,
           heading: 0,
         },
@@ -217,8 +308,11 @@ export async function createGlobe({
       );
     },
     destroy() {
+      cosmos.destroy();
       rig.destroy();
       removeEventListener('resize', sharpen);
+      document.removeEventListener('visibilitychange', onVisibility);
+      canvas.removeEventListener('webglcontextlost', onContextLost);
       widget.destroy();
     },
   };

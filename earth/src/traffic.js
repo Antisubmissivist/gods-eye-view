@@ -93,16 +93,17 @@ const TAIL_SPRITE = makeLightSprite(
   'rgba(255,40,30,0)',
 );
 
-export function createTraffic({ widget, rig, strong, draw, onStatus }) {
+export function createTraffic({ widget, rig, mobile, strong, draw, onStatus }) {
   const { scene, camera, canvas } = widget;
-  const maxCars = strong ? 340 : 190;
-  const maxModels = strong ? 44 : 24;
+  const maxCars = mobile ? 75 : strong ? 340 : 190;
+  const maxModels = mobile ? 10 : strong ? 44 : 24;
   const lights = scene.primitives.add(new Cesium.BillboardCollection());
   const loading = new Set();
   let enabled = true;
   let flatGround = false;
   let nightBoost = 0;
   let cars = [];
+  let chosen = null;
   let fetchedAt = null;
   let busy = false;
   let retryTimer = null;
@@ -142,6 +143,7 @@ export function createTraffic({ widget, rig, strong, draw, onStatus }) {
     try {
       const model = await Cesium.Model.fromGltfAsync({
         url: modelUrl(car.kind),
+        id: car.pickId,
         modelMatrix: Matrix4.IDENTITY,
         minimumPixelSize: car.kind === 'bus' ? 30 : 18,
         environmentMapOptions: { enabled: false },
@@ -171,16 +173,25 @@ export function createTraffic({ widget, rig, strong, draw, onStatus }) {
         scene,
         car.billboard.position,
       );
-      car.off = at ? Math.hypot(at.x - middle.x, at.y - middle.y) : Infinity;
+      car.off =
+        car.id === chosen
+          ? -1
+          : at
+            ? Math.hypot(at.x - middle.x, at.y - middle.y)
+            : Infinity;
     }
     const ranked = [...cars].sort((a, b) => {
+      if (a.id === chosen) return -1;
+      if (b.id === chosen) return 1;
       // Prioritize city buses slightly so they are always visible on avenues.
       const bonusA = a.kind === 'bus' ? -80 : 0;
       const bonusB = b.kind === 'bus' ? -80 : 0;
       return a.off + bonusA - (b.off + bonusB);
     });
     ranked.forEach((car, index) => {
-      car.wantsModel = near && index < maxModels && car.off < canvas.clientWidth * 0.7;
+      car.wantsModel =
+        car.id === chosen ||
+        (near && index < maxModels && car.off < canvas.clientWidth * 0.7);
       if (car.wantsModel && !car.model && !loading.has(car.id))
         void giveModel(car);
       else if (!car.wantsModel && car.model) dropModel(car);
@@ -215,6 +226,18 @@ export function createTraffic({ widget, rig, strong, draw, onStatus }) {
         const dist = rng() * road.total;
         const isTail = dir < 0;
         const p = sampleRoad(road, dist, dir);
+        const id = `v-${cars.length}`;
+        const kind = isBus ? 'bus' : 'car';
+        const pickId = {
+          kind: 'traffic',
+          vehicle: {
+            id,
+            kind,
+            roadName: road.name || null,
+            speedKmh: Math.round(speed * 3.6),
+          },
+          at: Date.now(),
+        };
         const billboard = lights.add({
           image: isTail ? TAIL_SPRITE : HEAD_SPRITE,
           imageId: isTail ? 'car-tail' : 'car-head',
@@ -222,10 +245,12 @@ export function createTraffic({ widget, rig, strong, draw, onStatus }) {
           position: Cartesian3.fromDegrees(p.lon, p.lat, ground + 4.0),
           eyeOffset: new Cartesian3(0, 0, -4),
           scale: isTail ? 0.4 : 0.46,
+          id: pickId,
         });
         cars.push({
-          id: `v-${cars.length}`,
-          kind: isBus ? 'bus' : 'car',
+          id,
+          kind,
+          pickId,
           road,
           dir,
           speed,
@@ -248,6 +273,7 @@ export function createTraffic({ widget, rig, strong, draw, onStatus }) {
 
   async function refresh({ force = false } = {}) {
     if (!enabled || busy || document.hidden) return;
+    if (!force && rig.moving) return;
     const height = camera.positionCartographic.height;
     if (height > SHOW_BELOW) {
       if (cars.length) {
@@ -259,7 +285,7 @@ export function createTraffic({ widget, rig, strong, draw, onStatus }) {
       return;
     }
     lights.show = true;
-    const center = rig.aimed() ?? rig.looking();
+    const center = rig.looking();
     const lat = (center.lat * 180) / Math.PI;
     const lon = (center.lon * 180) / Math.PI;
     const nearPrev =
@@ -342,14 +368,26 @@ export function createTraffic({ widget, rig, strong, draw, onStatus }) {
         poseCar(car);
       }
     }
-    if (!flatGround && now - lastFloorAt > 70) {
-      lastFloorAt = now;
-      const modeled = cars.filter((c) => c.model);
-      if (modeled.length) {
-        const c = modeled[floorTurn++ % modeled.length];
-        const h = rig.groundAt(toRadians(c.lat), toRadians(c.lon));
+    if (!flatGround) {
+      const tracked = chosen && cars.find((c) => c.id === chosen);
+      if (tracked && now - (tracked.floorAt ?? 0) > 65) {
+        tracked.floorAt = now;
+        const h = rig.groundAt(toRadians(tracked.lat), toRadians(tracked.lon));
         if (h !== undefined)
-          c.floor = c.floor === undefined ? h : c.floor + (h - c.floor) * 0.5;
+          tracked.floor =
+            tracked.floor === undefined
+              ? h
+              : tracked.floor + (h - tracked.floor) * 0.45;
+      }
+      if (now - lastFloorAt > 70) {
+        lastFloorAt = now;
+        const modeled = cars.filter((c) => c.model && c.id !== chosen);
+        if (modeled.length) {
+          const c = modeled[floorTurn++ % modeled.length];
+          const h = rig.groundAt(toRadians(c.lat), toRadians(c.lon));
+          if (h !== undefined)
+            c.floor = c.floor === undefined ? h : c.floor + (h - c.floor) * 0.5;
+        }
       }
     }
     if (now - lastSort > 800) {
@@ -375,6 +413,32 @@ export function createTraffic({ widget, rig, strong, draw, onStatus }) {
       }
     },
     isOn: () => enabled,
+    choose(id) {
+      chosen = id;
+      lastSort = 0;
+      draw();
+    },
+    find(id) {
+      const car = cars.find((c) => c.id === id);
+      if (!car) return null;
+      const base = flatGround ? 0.45 : (car.floor ?? ground) + 0.35;
+      return {
+        id: car.id,
+        lat: car.lat,
+        lon: car.lon,
+        altitudeM: base,
+        heading: car.heading,
+        speedKmh: Math.round(car.speed * 3.6),
+        kind: 'traffic',
+        vehicleType: car.kind,
+        roadName: car.road.name || null,
+      };
+    },
+    nameOf(id) {
+      const car = cars.find((c) => c.id === id);
+      if (!car) return null;
+      return car.road.name || (car.kind === 'bus' ? 'City Bus' : 'City Vehicle');
+    },
     setFlatGround(on) {
       flatGround = Boolean(on);
     },

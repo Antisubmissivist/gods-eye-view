@@ -9,7 +9,7 @@ import * as Cesium from 'cesium';
 
 const { Cartesian3, Matrix4, HeadingPitchRoll } = Cesium;
 const { toRadians, clamp } = Cesium.Math;
-const MODELS = { light: 24, strong: 60 };
+const MODELS = { mobile: 8, light: 24, strong: 60 };
 const SMALLEST_PX = 28;
 const SHOW_BELOW = 90_000;
 const REFRESH_MS = 180_000;
@@ -100,9 +100,9 @@ const TRAIN_DOT = (() => {
   return canvas;
 })();
 
-export function createTrains({ widget, rig, strong, draw, onStatus }) {
+export function createTrains({ widget, rig, mobile, strong, draw, onStatus }) {
   const { scene, camera, canvas } = widget;
-  const most = strong ? MODELS.strong : MODELS.light;
+  const most = mobile ? MODELS.mobile : strong ? MODELS.strong : MODELS.light;
   const lights = scene.primitives.add(new Cesium.BillboardCollection());
   const items = new Map();
   const loading = new Set();

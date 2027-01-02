@@ -61,26 +61,30 @@ function flipMorph(elements, mutate) {
   }
 }
 
-/** Staggered spring entrance for sidebar content rows when expanding. */
+/** Pure GPU-composited spring reveal (transform + opacity only — zero blur repaint). */
 function springReveal(container) {
   if (!container || prefersReduced()) return;
+  const mobile = innerWidth <= 760;
+  const start = mobile
+    ? 'translate3d(0, 28px, 0)'
+    : 'translate3d(-28px, 0, 0)';
   container.animate(
     [
-      { opacity: 0, transform: 'translate3d(-22px, 0, 0) scale(0.98)', filter: 'blur(6px)' },
-      { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)', filter: 'blur(0)' },
+      { opacity: 0, transform: start },
+      { opacity: 1, transform: 'translate3d(0, 0, 0)' },
     ],
-    { duration: 480, easing: SPRING_EASE },
+    { duration: 380, easing: SPRING_EASE },
   );
-  const children = [...container.querySelectorAll(':scope > *')].slice(0, 8);
+  const children = [...container.querySelectorAll(':scope > *')].slice(0, 6);
   children.forEach((node, i) => {
     node.animate(
       [
-        { opacity: 0, transform: 'translate3d(0, 14px, 0)' },
+        { opacity: 0, transform: 'translate3d(0, 10px, 0)' },
         { opacity: 1, transform: 'translate3d(0, 0, 0)' },
       ],
       {
-        duration: 440,
-        delay: 40 + i * 32,
+        duration: 340,
+        delay: 25 + i * 24,
         easing: SPRING_EASE,
         fill: 'backwards',
       },
@@ -143,15 +147,12 @@ export function createLayout({ t, reshape, onFree }) {
 
   $('layout').onclick = () => {
     const next = bare() ? 'full' : 'bare';
-    const morphTargets = [
-      document.querySelector('header'),
-      $('ask'),
-    ];
+    // Never resize the WebGL canvas on toggle: keep globe full-bleed and
+    // slide the frosted sidebar purely on the GPU compositor at locked 60/120fps.
+    const morphTargets = [document.querySelector('header'), $('ask')];
     flipMorph(morphTargets, () => {
-      reshape(() => {
-        root.dataset.layout = next;
-        draw();
-      });
+      root.dataset.layout = next;
+      draw();
     });
     if (next === 'full') springReveal($('talk'));
     try {

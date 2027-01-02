@@ -95,7 +95,10 @@ export function createAtmosphere({ globe, traffic, gta, canvas, onChange }) {
       particles = [];
       return;
     }
-    const want = precip.snow > 0 ? 110 : Math.round(90 + precip.rain * 140);
+    const mobileScale = globe.mobile ? 0.5 : 1;
+    const want = Math.round(
+      (precip.snow > 0 ? 110 : 90 + precip.rain * 140) * mobileScale,
+    );
     if (particles.length !== want) {
       particles = Array.from({ length: want }, () => ({
         x: Math.random() * canvas.width,
@@ -154,6 +157,7 @@ export function createAtmosphere({ globe, traffic, gta, canvas, onChange }) {
     const low = height < WEATHER_BELOW * 2;
     const state = computeGrade();
     globe.world.setMood(state.grade, state.wet);
+    globe.setMoodGrade?.(state.grade);
     traffic?.setNight(Math.max(0, state.grade - 0.3) / 1.7);
     gta?.setMood(state.grade);
     precip = low
