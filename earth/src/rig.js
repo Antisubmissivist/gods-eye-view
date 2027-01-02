@@ -655,9 +655,34 @@ export function createRig({ widget, world, still }) {
     scene.requestRender();
   });
 
+  /** Keep things the same size on screen when the globe's box has changed. */
+  function rescale(ratio) {
+    if (street || flight) return;
+    if (chase) {
+      chase.range *= ratio;
+      return;
+    }
+    const middle = { x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 };
+    const hit = camera.pickEllipsoid(middle);
+    if (!hit) return;
+    camera.setView({
+      destination: Cartesian3.lerp(
+        hit,
+        camera.positionWC,
+        ratio,
+        new Cartesian3(),
+      ),
+      orientation: {
+        direction: Cartesian3.clone(camera.directionWC),
+        up: Cartesian3.clone(camera.upWC),
+      },
+    });
+  }
+
   return {
     flyTo,
     follow,
+    rescale,
     stand,
     /** Hear how much of the view belongs to the street, for every picture. */
     watchStreet(listener) {

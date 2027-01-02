@@ -12,6 +12,14 @@
       content="One continuous 3D Earth from space to the street. Ask what is flying, shaking or burning, where to eat or stay, and how to get there."
     />
     <meta name="theme-color" content="#05070a" />
+    <script>
+      // Before the first paint: only the globe, or the words beside it.
+      document.documentElement.dataset.layout = 'bare';
+      try {
+        if (localStorage.getItem('gev-layout') === 'full')
+          document.documentElement.dataset.layout = 'full';
+      } catch {}
+    </script>
     <link rel="canonical" href="https://antist.ai/gods-eye/" />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://antist.ai/gods-eye/" />
@@ -46,13 +54,28 @@
       <section class="column">
         <header>
           <a class="name" href="/gods-eye/">God's Eye</a>
+          <span class="subtitle" data-text="title"></span>
           <nav class="languages" aria-label="Language">
             <button type="button" data-lang="en" lang="en">EN</button>
             <button type="button" data-lang="zh" lang="zh">中文</button>
             <button type="button" data-lang="ja" lang="ja">日本語</button>
           </nav>
         </header>
-        <div class="talk" id="talk" aria-live="polite"></div>
+        <div class="panel" id="panel">
+          <button type="button" class="fold" id="fold" data-label="fold">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m6 9.5 6 6 6-6" />
+            </svg>
+          </button>
+          <div class="talk" id="talk" aria-live="polite"></div>
+        </div>
+        <button
+          type="button"
+          class="unfold"
+          id="unfold"
+          hidden
+          data-text="unfold"
+        ></button>
         <form class="ask" id="ask" autocomplete="off">
           <label class="sr" for="question" data-text="askLabel"></label>
           <input
@@ -61,7 +84,18 @@
             type="text"
             maxlength="300"
             enterkeyhint="send"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded="false"
+            aria-controls="guess"
           />
+          <ul
+            class="guess"
+            id="guess"
+            role="listbox"
+            data-label="guessLabel"
+            hidden
+          ></ul>
           <button type="button" id="mic" hidden data-label="mic">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <rect x="9" y="3.5" width="6" height="10.5" rx="3" />
@@ -86,14 +120,26 @@
         <div class="pin" id="pin" hidden></div>
         <div class="street" id="street"></div>
         <p class="where" id="where" hidden></p>
-        <button type="button" class="layers" id="layers">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path
-              d="m12 4 8.5 4.5L12 13 3.5 8.5zM4 13l8 4.3L20 13M4 17l8 4.3L20 17"
-            />
-          </svg>
-          <span data-text="layersButton"></span>
-        </button>
+        <div class="corner">
+          <button type="button" id="layout">
+            <svg class="to-bare" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5" />
+            </svg>
+            <svg class="to-full" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" />
+              <path d="M9.5 4.5v15M5.9 8.5h1.2M5.9 11.5h1.2" />
+            </svg>
+            <span></span>
+          </button>
+          <button type="button" class="layers" id="layers">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="m12 4 8.5 4.5L12 13 3.5 8.5zM4 13l8 4.3L20 13M4 17l8 4.3L20 17"
+              />
+            </svg>
+            <span data-text="layersButton"></span>
+          </button>
+        </div>
         <button
           type="button"
           class="leave"

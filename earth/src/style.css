@@ -143,6 +143,18 @@ header {
   text-underline-offset: 6px;
 }
 
+.panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.fold,
+.unfold,
+.subtitle,
+.in-bare {
+  display: none;
+}
 .talk {
   flex: 1;
   min-height: 0;
@@ -394,6 +406,7 @@ audio {
 }
 
 .ask {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -440,6 +453,42 @@ audio {
 }
 .ask button[type='submit']:hover {
   background: #ffc470;
+}
+/* What the visitor may be about to ask. */
+.guess {
+  position: absolute;
+  left: -1px;
+  right: -1px;
+  bottom: calc(100% + 8px);
+  padding: 6px;
+  background: var(--raised);
+  border: 1px solid #353c45;
+  border-radius: 14px;
+  z-index: 1;
+}
+.guess li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 42px;
+  padding: 9px 12px;
+  border-radius: 9px;
+  line-height: 1.45;
+  cursor: pointer;
+}
+.guess li:hover,
+.guess li[aria-selected='true'] {
+  background: #1c222a;
+}
+.guess [data-kind='place'] > span,
+.guess [data-kind='layer'] > span {
+  font-weight: 600;
+}
+.guess small {
+  flex: none;
+  font-size: 13px;
+  color: var(--ink-3);
 }
 footer {
   display: flex;
@@ -494,7 +543,8 @@ footer {
   display: none;
 }
 /* On the street only its own picture, its credits and the way out are left. */
-.street[data-front] ~ :is(.pin, .layers, .controls, .credits),
+.street[data-front] ~ :is(.controls, .credits),
+.street[data-front] ~ .corner .layers,
 :has(> .street[data-front]) > .pin {
   display: none;
 }
@@ -535,10 +585,19 @@ footer {
   text-overflow: ellipsis;
 }
 
-.layers,
+.corner {
+  position: absolute;
+  top: 16px;
+  right: 24px;
+  display: flex;
+  gap: 8px;
+}
 .leave {
   position: absolute;
   top: 16px;
+}
+.corner button,
+.leave {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -550,11 +609,12 @@ footer {
   border: 1px solid var(--line);
   border-radius: 12px;
 }
-.layers {
-  right: 24px;
-}
-.layers:hover {
+.corner button:hover {
   border-color: var(--ink-3);
+}
+[data-layout='bare'] .to-bare,
+[data-layout='full'] .to-full {
+  display: none;
 }
 .leave {
   left: 50%;
@@ -622,6 +682,194 @@ footer {
   padding: 0 5px;
 }
 
+/* ---- only the globe: the words float over it ---- */
+
+[data-layout='bare'] {
+  main {
+    display: block;
+    position: relative;
+  }
+  .map {
+    position: absolute;
+    inset: 0;
+  }
+  .column {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    padding: 0 16px 44px;
+    align-items: center;
+    justify-content: flex-end;
+    border: 0;
+    pointer-events: none;
+  }
+  .column > * {
+    pointer-events: auto;
+  }
+  header {
+    position: absolute;
+    top: 16px;
+    left: 24px;
+    gap: 10px;
+    height: 44px;
+    padding: 0 8px 0 16px;
+    background: var(--raised);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+  }
+  .subtitle {
+    display: block;
+    padding-right: 10px;
+    border-right: 1px solid var(--line);
+    font-size: 15px;
+    color: var(--ink-2);
+  }
+  .in-full {
+    display: none;
+  }
+  .in-bare {
+    display: inline;
+  }
+
+  .panel {
+    flex: none;
+    position: relative;
+    display: none;
+    width: min(760px, 100%);
+    max-height: min(46dvh, 560px);
+    margin-bottom: 8px;
+    background: var(--space);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    overflow: hidden;
+  }
+  .panel[data-open] {
+    display: flex;
+    animation: rise 0.28s var(--out);
+  }
+  .talk {
+    flex: initial;
+    padding: 18px 64px 18px 22px;
+  }
+  .back {
+    margin-top: 0;
+    min-height: 28px;
+    font-size: 14px;
+  }
+  .question {
+    margin-top: 8px;
+  }
+  .fold {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    z-index: 1;
+    width: 44px;
+    height: 44px;
+    display: grid;
+    place-items: center;
+    color: var(--ink-2);
+    background: var(--space);
+    border-radius: 12px;
+  }
+  .fold:hover {
+    color: var(--ink);
+  }
+  .unfold {
+    display: block;
+    min-height: 36px;
+    margin-bottom: 8px;
+    padding: 0 16px;
+    font-size: 14px;
+    font-weight: 600;
+    background: var(--raised);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+  }
+  .unfold:hover {
+    border-color: var(--ink-3);
+  }
+  /* While typing, the suggestions take the place of the last answer. */
+  .column:has(.guess:not([hidden])) :is(.panel, .unfold) {
+    visibility: hidden;
+  }
+
+  .ask {
+    width: min(760px, 100%);
+    padding: 6px;
+    border-radius: 18px;
+  }
+  .ask input {
+    padding-left: 16px;
+    font-size: 17px;
+  }
+  .ask button {
+    border-radius: 12px;
+  }
+  .guess {
+    border-radius: 18px;
+  }
+  .guess li {
+    border-radius: 12px;
+  }
+  footer {
+    position: absolute;
+    left: 24px;
+    bottom: 8px;
+    margin: 0;
+    padding: 3px 8px;
+    color: var(--ink-2);
+    background: rgb(5 7 10 / 0.72);
+    border-radius: 8px;
+  }
+  /* Google's own mark stands here on the street. */
+  .column:has(+ .map > .street[data-front]) footer {
+    display: none;
+  }
+
+  .controls {
+    flex-direction: column;
+    bottom: 48px;
+  }
+  .notice {
+    top: 72px;
+    bottom: auto;
+  }
+  .where {
+    top: 72px;
+    bottom: auto;
+    left: 24px;
+  }
+}
+
+/* Too narrow for everything in one line: stack what would touch. */
+@media (min-width: 761px) and (max-width: 1100px) {
+  .leave {
+    top: 72px;
+  }
+  .controls {
+    bottom: 64px;
+  }
+  .notice {
+    bottom: 120px;
+  }
+  [data-layout='bare'] {
+    .controls {
+      bottom: 116px;
+    }
+    .notice {
+      top: 128px;
+      bottom: auto;
+    }
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 12px;
+  }
+}
 @keyframes breathe {
   to {
     opacity: 0.55;
@@ -657,12 +905,20 @@ footer {
   .ask input {
     font-size: 16px;
   }
-  .layers,
+  .corner,
   .leave {
     top: max(8px, env(safe-area-inset-top));
   }
-  .layers {
+  .corner {
     right: 12px;
+  }
+  .corner button {
+    width: 44px;
+    padding: 0;
+    justify-content: center;
+  }
+  .corner button span {
+    display: none;
   }
   .leave {
     left: 12px;
@@ -686,6 +942,47 @@ footer {
   }
   footer {
     margin-top: 8px;
+  }
+
+  [data-layout='bare'] {
+    .column {
+      padding: 0 10px max(52px, calc(env(safe-area-inset-bottom) + 44px));
+    }
+    header {
+      top: max(8px, env(safe-area-inset-top));
+      left: 12px;
+      gap: 4px;
+      padding: 0 4px 0 12px;
+    }
+    .subtitle {
+      display: none;
+    }
+    .languages button {
+      padding: 0 7px;
+    }
+    .talk {
+      padding: 14px 54px 14px 16px;
+    }
+    .controls {
+      bottom: 120px;
+    }
+    .leave {
+      top: 64px;
+      left: 50%;
+      translate: -50%;
+    }
+    .notice {
+      top: 120px;
+    }
+    .where {
+      top: auto;
+      bottom: 124px;
+      left: 12px;
+    }
+    /* The credits of the maps need the whole line. */
+    footer {
+      display: none;
+    }
   }
 }
 

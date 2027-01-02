@@ -204,4 +204,5 @@ The required Google Maps / Cesium credit renders on the on-globe credit line (`#
 | **Google Maps JavaScript API**, Street View | Walking a street in first person, in Google's own viewer | Opening the viewer is counted, walking on inside it is not. At most 120 openings a day here and 130 at Google, inside the free share of 5,000 a month. Shown only beside Google's globe |
 | **Street View metadata** | Whether street pictures exist near a place | Free without a limit. The paid pictures of the same service are set to 0 a day |
 | **Google Maps Experience Agent Tools** | Rated places, and driving times with traffic | At most 75 searches and 65 routes a day here, inside the free share. Shown on Google's globe only and never stored |
+| **[Wikidata](https://www.wikidata.org/)** | The place names suggested while typing (`earth/public/data/places.json`) | CC0. Fetched once by `scripts/build-places.mjs` and published as a file, so typing sends nothing anywhere |
 | **Entetsu Bus** (遠鉄バス), Hamamatsu | Links to its official timetable and live bus pages | Links only. Its terms forbid reading the pages by program, so no time from them is shown |

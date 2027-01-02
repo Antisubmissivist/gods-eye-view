@@ -55,6 +55,7 @@ const required = [
   'models/b789.glb',
   'models/cargo.glb',
   'data/cables.json',
+  'data/places.json',
 ];
 for (const rel of required)
   if (!fs.existsSync(path.join(outApp, rel))) {

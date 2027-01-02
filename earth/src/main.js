@@ -4,6 +4,8 @@
  */
 import { createColumn } from './column.js';
 import { askEarth } from './ask.js';
+import { createGuess } from './guess.js';
+import { createLayout } from './layout.js';
 import { createStreet } from './street.js';
 import { asReports } from './reports.js';
 import { TEXT, chooseLanguage, saveLanguage, speechLocale } from './strings.js';
@@ -44,6 +46,15 @@ const getJson = async (path) => {
 };
 
 let globe = null;
+let free;
+const layout = createLayout({
+  t,
+  reshape: (change) => (globe ? globe.reshape(change) : change()),
+  onFree(view) {
+    free = view;
+    globe?.setFree(view);
+  },
+});
 let markers = null;
 let actors = null;
 let sights = null;
@@ -209,6 +220,7 @@ async function walk(spot) {
 }
 
 function onStreet({ walking, picture }) {
+  if (walking && $('where').hidden) layout.fold();
   $('leave').textContent = walking ? t.leaveStreet : t.leave;
   $('leave').hidden = $('where').hidden = !walking;
   if (!walking) return;
@@ -238,11 +250,13 @@ async function ride(id) {
   if (!get()) return notice(t.flightsDown);
   pinTo({ ...get(), id, label: actors.nameOf(id) ?? t.unknownCraft });
   $('leave').hidden = false;
+  layout.fold();
   const ship = get().kind === 'ship';
   await globe.rig.follow(get, ship ? { range: 420, pitch: -16 } : undefined);
 }
 
 async function watchLaunch(launch) {
+  layout.fold();
   await globe.goTo({
     lat: launch.lat,
     lon: launch.lon,
@@ -295,6 +309,7 @@ const column = createColumn({
     launch: watchLaunch,
     routeTo,
     walk,
+    shown: layout.shown,
     back() {
       pinTo(null);
       focusQuake = null;
@@ -395,6 +410,8 @@ async function ask(question) {
   if (!clean) return $('question').focus();
   current?.abort();
   const controller = (current = new AbortController());
+  guess.remember(clean);
+  guess.close();
   $('question').value = '';
   $('question').blur();
   const view = column.startAnswer(clean);
@@ -439,6 +456,37 @@ async function ask(question) {
   }
 }
 
+/** How much around a predicted place to show, by its kind. */
+const ROOM_KM = { c: 9, s: 0.35, a: 2.5, v: 0.5 };
+
+const guess = createGuess({
+  input: $('question'),
+  list: $('guess'),
+  url: `${import.meta.env.BASE_URL}data/places.json`,
+  lang,
+  words: t.guess,
+  layers: Object.entries(t.names),
+  pick(item) {
+    if (item.kind === 'ask') return void ask(item.text);
+    $('question').value = '';
+    $('question').blur();
+    if (item.kind === 'layer') {
+      setLayer(item.layer, true);
+      return column.showLayers();
+    }
+    const { lat, lon, kind, name, reach } = item.place;
+    layout.fold();
+    goTo(
+      { lat, lon },
+      {
+        label: name,
+        radiusKm: reach ?? ROOM_KM[kind],
+        close: 'sav'.includes(kind),
+      },
+    );
+  },
+});
+
 $('ask').onsubmit = (event) => {
   event.preventDefault();
   void ask($('question').value);
@@ -477,11 +525,14 @@ if (Speech) {
 
 /* ---- controls ---- */
 
-$('layers').onclick = () => column.showLayers();
+$('layers').onclick = () =>
+  layout.showing('layers') ? layout.fold() : column.showLayers();
 $('me').onclick = () => void goToMe();
 $('walk').onclick = () => void walk();
 addEventListener('keydown', (event) => {
-  if (event.key === 'Escape') street?.leave();
+  if (event.key !== 'Escape') return;
+  if (street?.at) street.leave();
+  else layout.fold();
 });
 $('leave').onclick = () => {
   if (street?.at) return street.leave();
@@ -555,6 +606,7 @@ async function startGlobe() {
   globe = await createGlobe({
     container: $('globe'),
     creditContainer: $('credits'),
+    free,
   });
   globe.scene.renderError.addEventListener((_, error) => {
     console.error('[earth] drawing stopped:', error);

@@ -23,6 +23,29 @@ export function nearGround(range) {
   return 1 - up * up * (3 - 2 * up);
 }
 
+/**
+ * Where to look so that a spot appears `up` pixels above the middle, because
+ * the lower part of the globe is covered. The distance to the spot stays the
+ * same. `focal` is the distance to the screen in pixels; angles in radians.
+ */
+export function lifted(view, up, focal) {
+  const { lat, lon, range, pitch, heading } = view;
+  // Seen from far out the ground is a ball and this flat sum is wrong.
+  if (!(up > 0) || range > 8_000_000) return view;
+  const turn = Math.atan(up / focal);
+  const middle = Math.min(Math.PI / 2, -pitch + turn);
+  const spot = middle - turn;
+  const height = range * Math.sin(spot);
+  const back = range * Math.cos(spot) - height / Math.tan(middle);
+  return {
+    ...view,
+    lat: lat - (back / EARTH) * Math.cos(heading),
+    lon: lon - ((back / EARTH) * Math.sin(heading)) / Math.cos(lat),
+    range: height / Math.sin(middle),
+    pitch: -middle,
+  };
+}
+
 const toVector = ({ lat, lon }) => [
   Math.cos(lat) * Math.cos(lon),
   Math.cos(lat) * Math.sin(lon),

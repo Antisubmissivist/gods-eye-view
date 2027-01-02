@@ -46,6 +46,7 @@ export function createColumn({ root, lang, act }) {
     layerRows = null;
     root.replaceChildren(...children.filter(Boolean));
     root.scrollTop = 0;
+    act.shown(name);
   };
 
   function row({ figure, title, detail, tone, onclick, extra }) {
@@ -148,13 +149,19 @@ export function createColumn({ root, lang, act }) {
     );
   }
   const backButton = () =>
-    button(
-      t.back,
-      () => {
-        renderHome();
-        act.back();
+    el(
+      'button',
+      {
+        type: 'button',
+        class: 'back',
+        onclick: () => {
+          renderHome();
+          act.back();
+        },
       },
-      'back',
+      // Beside the globe this leads back to the start; over it, there is none.
+      el('span', { class: 'in-full' }, t.back),
+      el('span', { class: 'in-bare' }, t.clear),
     );
 
   function sourceLine(names, at) {
