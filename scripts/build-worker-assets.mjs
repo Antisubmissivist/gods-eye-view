@@ -54,6 +54,8 @@ const required = [
   'fonts/archivo.woff2',
   'models/b789.glb',
   'models/cargo.glb',
+  'models/shinkansen.glb',
+  'models/train.glb',
   'data/cables.json',
   'data/places.json',
 ];

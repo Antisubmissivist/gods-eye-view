@@ -26,6 +26,8 @@ export const LAYER_GROUPS = [
   [
     'city',
     [
+      ['trains', '#58c4ff'],
+      ['traffic', '#ffe0a3'],
       ['transit', '#8fe0a0'],
       ['bikes', '#63d2bf'],
       ['cameras', '#d9b8ff'],

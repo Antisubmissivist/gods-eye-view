@@ -20,6 +20,8 @@ import {
 } from './feeds.js';
 import { translatePlaces } from './names.js';
 import { streetKey } from './street.js';
+import { roadsNear } from './roads.js';
+import { trainsIn } from './trains.js';
 import { TOOLS, runTool } from './tools.js';
 import { calendar } from './transit.js';
 import {
@@ -564,6 +566,70 @@ async function handleAsk(request, env, ctx, internal) {
   });
 }
 
+async function handleTrains(url, env, ctx) {
+  const snap = (key, round) =>
+    round(Number(url.searchParams.get(key)) * 5) / 5;
+  const box = {
+    south: snap('south', Math.floor),
+    west: snap('west', Math.floor),
+    north: snap('north', Math.ceil),
+    east: snap('east', Math.ceil),
+  };
+  const fine =
+    Object.values(box).every(Number.isFinite) &&
+    box.north > box.south &&
+    box.east > box.west &&
+    box.north - box.south <= 2.4 &&
+    box.east - box.west <= 3.2;
+  if (!fine)
+    return Response.json(
+      { error: 'trains need a box of at most 2.4 by 3.2 degrees' },
+      { status: 400, headers: noStore },
+    );
+  const key = `trains-${box.south.toFixed(1)},${box.west.toFixed(1)},${box.north.toFixed(1)},${box.east.toFixed(1)}`;
+  try {
+    const data = await remember(key, 180, ctx, () => trainsIn(box, env));
+    return Response.json(data, {
+      headers: { 'Cache-Control': 'public, max-age=60' },
+    });
+  } catch (error) {
+    console.error('[earth] trains:', error?.message || error);
+    return Response.json(
+      { error: 'feed', why: error?.message },
+      { status: 502, headers: noStore },
+    );
+  }
+}
+
+async function handleRoads(url, ctx) {
+  const lat = Math.round(Number(url.searchParams.get('lat')) * 50) / 50;
+  const lon = Math.round(Number(url.searchParams.get('lon')) * 50) / 50;
+  if (
+    !Number.isFinite(lat) ||
+    !Number.isFinite(lon) ||
+    Math.abs(lat) > 85 ||
+    Math.abs(lon) > 180
+  )
+    return Response.json({ error: 'point' }, { status: 400, headers: noStore });
+  try {
+    const data = await remember(
+      `roads-${lat.toFixed(2)},${lon.toFixed(2)}`,
+      86_400,
+      ctx,
+      () => roadsNear({ lat, lon }),
+    );
+    return Response.json(data, {
+      headers: { 'Cache-Control': 'public, max-age=3600' },
+    });
+  } catch (error) {
+    console.error('[earth] roads:', error?.message || error);
+    return Response.json(
+      { error: 'feed', why: error?.message },
+      { status: 502, headers: noStore },
+    );
+  }
+}
+
 export async function handleEarth(request, env, ctx, internal) {
   const url = new URL(request.url);
   if (url.pathname === '/api/earth/now') return handleNow(url, env, ctx);
@@ -573,6 +639,8 @@ export async function handleEarth(request, env, ctx, internal) {
   if (feed) return handleFeed(feed[1], url, env, ctx);
   if (url.pathname === '/api/earth/here') return handleHere(request);
   if (url.pathname === '/api/earth/street') return handleStreet(request, env);
+  if (url.pathname === '/api/earth/trains') return handleTrains(url, env, ctx);
+  if (url.pathname === '/api/earth/roads') return handleRoads(url, ctx);
   if (url.pathname === '/api/earth/ask')
     return handleAsk(request, env, ctx, internal);
   return Response.json({ error: 'unknown' }, { status: 404, headers: noStore });

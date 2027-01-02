@@ -171,6 +171,8 @@ TOOLS.push(
           'quakes',
           'fires',
           'ships',
+          'trains',
+          'traffic',
           'transit',
           'bikes',
           'cameras',

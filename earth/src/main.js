@@ -57,6 +57,10 @@ const layout = createLayout({
 });
 let markers = null;
 let actors = null;
+let trains = null;
+let traffic = null;
+let roam = null;
+let atmosphere = null;
 let sights = null;
 let street = null;
 let world = null;
@@ -64,7 +68,13 @@ let pinned = null;
 let me = null;
 let focusQuake = null;
 let noticeTimer;
-const base = { flights: true, quakes: true, fires: true };
+const base = {
+  flights: true,
+  trains: true,
+  traffic: true,
+  quakes: true,
+  fires: true,
+};
 const status = {};
 
 function notice(text, seconds = 5) {
@@ -82,7 +92,7 @@ function notice(text, seconds = 5) {
 function placePin() {
   const pin = $('pin');
   if (!pinned || !markers) return void (pin.hidden = true);
-  const live = pinned.id && actors.find(pinned.id);
+  const live = pinned.id && (actors?.find(pinned.id) || trains?.find(pinned.id));
   const at = markers.onScreen(live || pinned);
   pin.hidden = !at;
   if (!at) return;
@@ -95,6 +105,7 @@ function pinTo(target) {
   pinned = target;
   $('pin').textContent = target?.label ?? '';
   actors?.choose(target?.id ?? null);
+  trains?.choose(target?.id ?? null);
   placePin();
 }
 
@@ -199,6 +210,11 @@ const howToWalk = matchMedia('(pointer: coarse)').matches
 async function walk(spot) {
   if (!street) return notice(t.streetFailed);
   if (street.at && !spot) return;
+  if (roam?.active) {
+    const here = roam.at;
+    roam.leave();
+    spot ??= here;
+  }
   if (!spot && globe.rig.looking().range > WALK_BELOW)
     return notice(t.walkCloser);
   notice(t.walkLooking, 0);
@@ -241,18 +257,32 @@ function goTo(target, { id, label, radiusKm = 400, close } = {}) {
   pinTo(label ? { ...target, id, label } : null);
 }
 
-async function ride(id) {
-  const get = () => actors?.find(id);
+async function ride(id, { cab = false } = {}) {
+  roam?.leave();
+  const get = () => actors?.find(id) || trains?.find(id);
   if (!get()) {
     const craft = pinned?.id === id ? pinned : null;
     if (craft) await loadFlights(craft, { force: true });
   }
   if (!get()) return notice(t.flightsDown);
-  pinTo({ ...get(), id, label: actors.nameOf(id) ?? t.unknownCraft });
+  const target = get();
+  const label = actors?.nameOf(id) ?? trains?.nameOf(id) ?? t.unknownCraft;
+  pinTo(cab ? null : { ...target, id, label });
+  $('leave').textContent = t.leave;
   $('leave').hidden = false;
   layout.fold();
-  const ship = get().kind === 'ship';
-  await globe.rig.follow(get, ship ? { range: 420, pitch: -16 } : undefined);
+  const ship = target.kind === 'ship';
+  const train = target.kind === 'train';
+  await globe.rig.follow(
+    get,
+    cab
+      ? { cab: true }
+      : train
+        ? { range: 150, pitch: -16 }
+        : ship
+          ? { range: 420, pitch: -16 }
+          : undefined,
+  );
 }
 
 async function watchLaunch(launch) {
@@ -292,6 +322,8 @@ function setLayer(name, on) {
       actors.show('flights', on);
       if (on) keepFlights();
     }
+    if (name === 'trains') trains?.set(on);
+    if (name === 'traffic') traffic?.set(on);
   } else void sights.set(name, on);
   column.updateLayer(name);
 }
@@ -303,6 +335,7 @@ const column = createColumn({
     goTo,
     ask,
     ride,
+    trainOf: (id) => trains?.find(id),
     setLayer,
     layer: layerState,
     quake: visitQuake,
@@ -538,14 +571,47 @@ $('north').onclick = () => globe?.rig.faceNorth();
 $('layers').onclick = () =>
   layout.showing('layers') ? layout.fold() : column.showLayers();
 $('me').onclick = () => void goToMe();
+$('roam').onclick = () => {
+  if (!roam) return;
+  if (street?.at) street.leave();
+  layout.fold();
+  void roam.toggle();
+};
+$('mood').onclick = () => {
+  atmosphere?.cycle();
+};
 $('walk').onclick = () => void walk();
 addEventListener('keydown', (event) => {
-  if (event.key !== 'Escape') return;
-  if (street?.at) street.leave();
-  else layout.fold();
+  if (event.key === 'Escape') {
+    if (street?.at) street.leave();
+    else if (roam?.active) roam.leave();
+    else if (globe?.rig.chasing) globe.rig.release();
+    else layout.fold();
+    return;
+  }
+  const activeEl = document.activeElement;
+  const typing =
+    activeEl &&
+    (activeEl.tagName === 'INPUT' ||
+      activeEl.tagName === 'TEXTAREA' ||
+      activeEl.isContentEditable);
+  if (
+    !typing &&
+    !event.ctrlKey &&
+    !event.metaKey &&
+    !event.altKey &&
+    event.code === 'KeyG' &&
+    roam &&
+    !street?.at
+  ) {
+    event.preventDefault();
+    layout.fold();
+    void roam.toggle();
+  }
 });
 $('leave').onclick = () => {
   if (street?.at) return street.leave();
+  if (roam?.active) return roam.leave();
   globe?.rig.release();
   actors?.rocket.end();
 };
@@ -607,12 +673,23 @@ async function startGlobe() {
   const base = `${import.meta.env.BASE_URL}cesium/`;
   window.CESIUM_BASE_URL = base;
   await loadScript(`${base}Cesium.js`);
-  const [{ createGlobe }, { createMarkers }, { createActors }] =
-    await Promise.all([
-      import('./globe.js'),
-      import('./markers.js'),
-      import('./actors.js'),
-    ]);
+  const [
+    { createGlobe },
+    { createMarkers },
+    { createActors },
+    { createTrains },
+    { createTraffic },
+    { createRoam },
+    { createAtmosphere },
+  ] = await Promise.all([
+    import('./globe.js'),
+    import('./markers.js'),
+    import('./actors.js'),
+    import('./trains.js'),
+    import('./traffic.js'),
+    import('./roam.js'),
+    import('./atmosphere.js'),
+  ]);
   globe = await createGlobe({
     container: $('globe'),
     creditContainer: $('credits'),
@@ -624,6 +701,37 @@ async function startGlobe() {
   });
   markers = createMarkers(globe);
   actors = createActors(globe);
+  trains = createTrains({
+    ...globe,
+    onStatus: (state, count) => setStatus('trains', state, count),
+  });
+  traffic = createTraffic({
+    ...globe,
+    onStatus: (state, count) => setStatus('traffic', state, count),
+  });
+  roam = createRoam({
+    ...globe,
+    onChange({ roaming }) {
+      $('roam').setAttribute('aria-pressed', String(roaming));
+      $('leave').textContent = roaming ? t.leaveRoam : t.leave;
+      $('leave').hidden = !roaming;
+      if (roaming) notice(t.roamHelp, 8);
+    },
+  });
+  atmosphere = createAtmosphere({
+    globe,
+    traffic,
+    canvas: $('sky-fx'),
+    onChange({ mode, weather }) {
+      const temp =
+        weather && Number.isFinite(weather.tempC)
+          ? ` · ${Math.round(weather.tempC)}°`
+          : '';
+      $('mood-label').textContent = `${t.moods[mode]}${mode === 'live' ? temp : ''}`;
+      $('mood').dataset.active = String(mode !== 'day');
+    },
+  });
+  $('mood-label').textContent = t.moods.day;
   // Google's street pictures may be shown only beside Google's own globe.
   if (globe.world.kind === 'google')
     street = createStreet({
@@ -639,7 +747,8 @@ async function startGlobe() {
     placePin();
     showNorth();
     const riding =
-      globe.rig.chasing || Boolean(actors.rocket.flying || street?.at);
+      globe.rig.chasing ||
+      Boolean(actors.rocket.flying || street?.at || roam?.active);
     if ($('leave').hidden === riding) $('leave').hidden = !riding;
   });
   globe.scene.camera.moveEnd.addEventListener(keepFlights);
@@ -681,7 +790,16 @@ async function startGlobe() {
     );
   document.body.dataset.globe = 'ready';
   // For the browser tests only.
-  window.__earth = Object.assign(globe, { actors, markers, sights, street });
+  window.__earth = Object.assign(globe, {
+    actors,
+    trains,
+    traffic,
+    roam,
+    atmosphere,
+    markers,
+    sights,
+    street,
+  });
 }
 
 // Let the words reach the screen before the heavy script starts.

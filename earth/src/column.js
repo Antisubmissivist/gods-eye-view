@@ -451,6 +451,39 @@ export function createColumn({ root, lang, act }) {
 
   /** Something on the globe was clicked. Returns the label to pin there. */
   function showPicked(hit) {
+    if (hit.kind === 'train') {
+      const { train } = hit;
+      const live = act.trainOf?.(train.id);
+      const label = train.name;
+      const when =
+        train.dep && train.arr
+          ? `${clock(train.dep, lang)} → ${clock(train.arr, lang)}`
+          : '';
+      detail(
+        label,
+        facts(
+          t.trainRow({
+            speedKmh: live?.speedKmh ?? 0,
+            from: train.from,
+            to: train.to,
+          }),
+        ),
+        when && facts(when),
+        el(
+          'div',
+          { class: 'links' },
+          button(t.cabView, () => act.ride(train.id, { cab: true }), 'action'),
+          button(t.ride, () => act.ride(train.id), 'inline'),
+        ),
+        sourceLine(['transit'], hit.at ?? Date.now()),
+      );
+      return {
+        lat: live?.lat ?? train.path[0][1],
+        lon: live?.lon ?? train.path[0][0],
+        id: train.id,
+        label,
+      };
+    }
     if (hit.kind === 'flight' || hit.kind === 'ship') {
       const { craft } = hit;
       const label = craft.callsign ?? craft.name ?? t.unknownCraft;

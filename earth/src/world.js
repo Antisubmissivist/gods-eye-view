@@ -58,6 +58,8 @@ function createGroundShader() {
       u_events: { type: UniformType.SAMPLER_2D, value: empty },
       u_count: { type: UniformType.INT, value: 0 },
       u_night: { type: UniformType.FLOAT, value: 1 },
+      u_grade: { type: UniformType.FLOAT, value: 0 },
+      u_wet: { type: UniformType.FLOAT, value: 0 },
       u_view: { type: UniformType.FLOAT, value: 1e7 },
       u_time: { type: UniformType.FLOAT, value: 0 },
     },
@@ -94,6 +96,21 @@ function createGroundShader() {
           vec3 lights = textureLod(u_lights, uv, 0.0).rgb;
           vec3 dark = material.diffuse * 0.05 + lights * lights * 1.9;
           material.diffuse = mix(material.diffuse, dark, night);
+        }
+        // Low-altitude mood grade: 0 = clear day, 1 = golden sunset, 2 = cyber night.
+        if (u_grade > 0.01 && night < 0.95) {
+          float low = 1.0 - night;
+          float luma = dot(material.diffuse, vec3(0.299, 0.587, 0.114));
+          vec3 sunset = material.diffuse * vec3(1.22, 0.80, 0.54) + vec3(0.08, 0.025, 0.0) * luma;
+          float windowGlow = smoothstep(0.54, 0.92, luma);
+          vec3 nightCity = material.diffuse * vec3(0.11, 0.16, 0.28) + vec3(1.0, 0.74, 0.34) * windowGlow * 0.52;
+          vec3 graded = u_grade <= 1.0
+            ? mix(material.diffuse, sunset, u_grade)
+            : mix(sunset, nightCity, clamp(u_grade - 1.0, 0.0, 1.0));
+          if (u_wet > 0.01) {
+            graded = mix(graded, graded * vec3(0.84, 0.92, 1.06), u_wet * 0.55);
+          }
+          material.diffuse = mix(material.diffuse, graded, low);
         }
         for (int i = 0; i < ${EVENTS}; i++) {
           if (i >= u_count) break;
@@ -215,6 +232,12 @@ async function createGoogleWorld(scene, quality) {
       shader.setUniform('u_night', night * night * (3 - 2 * night));
       sendEvents();
     },
+    /** Low-altitude lighting mood: grade 0=day, 1=sunset, 2=night; wet 0..1. */
+    setMood(grade, wet = 0) {
+      shader.setUniform('u_grade', clamp(grade, 0, 2));
+      shader.setUniform('u_wet', clamp(wet, 0, 1));
+      scene.requestRender();
+    },
     /** How far the camera is from what it looks at, and the time for waves. */
     setView(range, seconds) {
       shader.setUniform('u_view', range);
@@ -250,6 +273,7 @@ async function createPlainWorld(scene) {
     tileset: null,
     setView() {},
     setEvents() {},
+    setMood() {},
     onHeight(height) {
       if (height > 2_600_000 || detail) return;
       detail = createEsriImagery().then(

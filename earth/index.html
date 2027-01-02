@@ -117,10 +117,20 @@
       </section>
       <section class="map" id="map" data-label="map">
         <div id="globe"></div>
+        <canvas class="sky-fx" id="sky-fx" aria-hidden="true"></canvas>
         <div class="pin" id="pin" hidden></div>
         <div class="street" id="street"></div>
         <p class="where" id="where" hidden></p>
         <div class="corner">
+          <button type="button" class="mood" id="mood" data-label="moodButton">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="4" />
+              <path
+                d="M12 3v2.2M12 18.8V21M3 12h2.2M18.8 12H21M5.6 5.6l1.6 1.6M16.8 16.8l1.6 1.6M18.4 5.6l-1.6 1.6M7.2 16.8l-1.6 1.6"
+              />
+            </svg>
+            <span id="mood-label"></span>
+          </button>
           <button type="button" id="layout">
             <svg class="to-bare" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5" />
@@ -152,6 +162,11 @@
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path class="needle" d="M12 3.5 15 12H9z" />
               <path d="M9 12h6l-3 8.5z" />
+            </svg>
+          </button>
+          <button type="button" id="roam" data-label="roam">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 3 4.5 19.5 12 16l7.5 3.5z" />
             </svg>
           </button>
           <button type="button" id="walk" data-label="walk">

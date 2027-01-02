@@ -526,6 +526,16 @@ footer {
 .cesium-widget-errorPanel {
   display: none;
 }
+.sky-fx {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.street[data-front] ~ .sky-fx {
+  display: none;
+}
 
 .street {
   position: absolute;
@@ -544,7 +554,7 @@ footer {
 }
 /* On the street only its own picture, its credits and the way out are left. */
 .street[data-front] ~ :is(.controls, .credits),
-.street[data-front] ~ .corner .layers,
+.street[data-front] ~ .corner :is(.layers, .mood),
 :has(> .street[data-front]) > .pin {
   display: none;
 }
@@ -611,6 +621,11 @@ footer {
 }
 .corner button:hover {
   border-color: var(--ink-3);
+}
+.corner button.mood[data-active='true'],
+.controls button[aria-pressed='true'] {
+  color: var(--amber);
+  border-color: var(--amber);
 }
 [data-layout='bare'] .to-bare,
 [data-layout='full'] .to-full {

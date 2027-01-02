@@ -94,6 +94,7 @@ export function createRig({ widget, world, still }) {
   let flight = null;
   let chase = null;
   let orbit = null;
+  let roaming = false;
   let ripple = false;
   const began = performance.now();
   let wheel = 0;
@@ -427,16 +428,39 @@ export function createRig({ widget, world, still }) {
   }
 
   /**
-   * Ride along behind something that moves. `get` returns where it is now; the
-   * wheel changes the distance and a left drag looks around it.
+   * Ride along behind something that moves, or sit in the front cab (`cab`).
+   * `get` returns where it is now; the wheel changes distance and drag looks around.
    */
-  async function follow(get, { range = 260, pitch = -12, now = false } = {}) {
+  async function follow(
+    get,
+    { range = 260, pitch = -12, now = false, cab = false } = {},
+  ) {
     const first = get();
     if (!first) return;
+    if (cab) {
+      flight?.end(false);
+      orbit = null;
+      wheel = 0;
+      const heading = Cesium.Math.toRadians(first.heading ?? 0);
+      chase = {
+        get,
+        cab: true,
+        range: 1,
+        aim: 1,
+        pitch: -4,
+        tilt: -4,
+        heading,
+        turn: 0,
+      };
+      camera.frustum.fov = Cesium.Math.toRadians(74);
+      scene.requestRender();
+      return;
+    }
     if (now) {
       const from = looking();
       chase = {
         get,
+        cab: false,
         range: from.range,
         aim: range,
         pitch: Cesium.Math.toDegrees(from.pitch),
@@ -459,14 +483,59 @@ export function createRig({ widget, world, still }) {
     };
     const view = { ...first, height: first.altitudeM, range, pitch };
     if (!(await flyTo(view, { live })) || !get()) return;
-    chase = { get, range, aim: range, pitch, tilt: pitch, turn: 0 };
+    chase = { get, cab: false, range, aim: range, pitch, tilt: pitch, turn: 0 };
     scene.requestRender();
   }
 
   function advanceChase(c, dt) {
     const at = c.get();
-    if (!at) return void (chase = null);
-    const ease = 1 - Math.exp(-dt * 1.6);
+    if (!at) {
+      if (c.cab) camera.frustum.fov = AIR_ANGLE;
+      return void (chase = null);
+    }
+    const ease = 1 - Math.exp(-dt * (c.cab ? 4.5 : 1.6));
+    if (c.cab) {
+      const trackHeading = Cesium.Math.toRadians(at.heading ?? 0);
+      const wanted = trackHeading + c.turn;
+      c.heading ??= wanted;
+      c.heading += Cesium.Math.negativePiToPi(wanted - c.heading) * ease;
+      c.pitch += (c.tilt - c.pitch) * ease;
+      // Sit right at the front cab nose, 4 m above the rail.
+      const lead = at.train?.kind === 'shinkansen' ? 40 : 24;
+      const latRad = Cesium.Math.toRadians(at.lat);
+      const lonRad = Cesium.Math.toRadians(at.lon);
+      const dLat = (Math.cos(trackHeading) * lead) / 6_371_000;
+      const dLon =
+        (Math.sin(trackHeading) * lead) /
+        (6_371_000 * Math.max(0.1, Math.cos(latRad)));
+      const eye = Cartesian3.fromRadians(
+        lonRad + dLon,
+        latRad + dLat,
+        at.altitudeM + 4.2,
+      );
+      const frame = Cesium.Transforms.eastNorthUpToFixedFrame(eye);
+      const turn = Matrix4.getMatrix3(frame, new Matrix3());
+      const pitchRad = Cesium.Math.toRadians(c.pitch);
+      const flat = Math.cos(pitchRad);
+      const toward = new Cartesian3(
+        Math.sin(c.heading) * flat,
+        Math.cos(c.heading) * flat,
+        Math.sin(pitchRad),
+      );
+      const up = new Cartesian3(
+        -Math.sin(c.heading) * Math.sin(pitchRad),
+        -Math.cos(c.heading) * Math.sin(pitchRad),
+        flat,
+      );
+      camera.setView({
+        destination: eye,
+        orientation: {
+          direction: Matrix3.multiplyByVector(turn, toward, new Cartesian3()),
+          up: Matrix3.multiplyByVector(turn, up, new Cartesian3()),
+        },
+      });
+      return;
+    }
     if (at.range) c.aim = at.range;
     if (at.pitch) c.tilt = at.pitch;
     c.range *= (c.aim / c.range) ** ease;
@@ -504,12 +573,13 @@ export function createRig({ widget, world, still }) {
     canvas.dispatchEvent(event);
   }
   const onWheel = (event) => {
-    if (ours.has(event)) return;
+    if (ours.has(event) || roaming) return;
     event.preventDefault();
     event.stopPropagation();
     flight?.end(false);
     orbit = null;
     if (chase) {
+      if (chase.cab) return;
       chase.aim = clamp(chase.aim * 1.0015 ** event.deltaY, 60, 40_000);
       return scene.requestRender();
     }
@@ -632,6 +702,7 @@ export function createRig({ widget, world, still }) {
   const perPixel = (depth) =>
     (2 * depth * Math.tan(camera.frustum.fovy / 2)) / canvas.clientHeight;
   const onDown = (event) => {
+    if (roaming) return;
     flight?.end(false);
     wheel = 0;
     orbit = null;
@@ -658,7 +729,11 @@ export function createRig({ widget, world, still }) {
     if (drag.around) {
       if (!chase) return void (drag = null);
       chase.turn += dx * TURN;
-      chase.tilt = clamp(chase.tilt - dy * 0.25, -85, -3);
+      chase.tilt = clamp(
+        chase.tilt - dy * 0.25,
+        chase.cab ? -30 : -85,
+        chase.cab ? 25 : -3,
+      );
       return scene.requestRender();
     }
     if (drag.planet) {
@@ -766,7 +841,23 @@ export function createRig({ widget, world, still }) {
     get chasing() {
       return Boolean(chase);
     },
+    get roaming() {
+      return roaming;
+    },
+    setRoaming(on) {
+      roaming = Boolean(on);
+      if (roaming) {
+        flight?.end(false);
+        chase = null;
+        orbit = null;
+        wheel = 0;
+      }
+      controller.enableInputs = !roaming;
+      if (!roaming) camera.frustum.fov = AIR_ANGLE;
+      scene.requestRender();
+    },
     release() {
+      if (chase?.cab) camera.frustum.fov = AIR_ANGLE;
       chase = null;
     },
     looking,
